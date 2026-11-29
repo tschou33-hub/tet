@@ -1,0 +1,2178 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D海盜桶對戰：雞兔同籠大挑戰</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Google Fonts: Noto Sans TC & Fredoka -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+
+  <style>
+    /* 自訂遊戲字體與兒童友善視覺樣式 */
+    body {
+      font-family: 'Noto Sans TC', sans-serif;
+      background: radial-gradient(circle at top, #1e3a8a 0%, #0f172a 100%);
+      color: #f8fafc;
+      overflow-x: hidden;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .font-num {
+      font-family: 'Fredoka', 'Noto Sans TC', sans-serif;
+    }
+
+    /* 3D 立体按鈕質感 */
+    .btn-3d {
+      transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+    }
+    .btn-3d:active:not(:disabled) {
+      transform: translateY(3px);
+    }
+
+    .btn-blue-key {
+      background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%);
+      box-shadow: 0 4px 0 #1e3a8a;
+    }
+    .btn-blue-key:active:not(:disabled) {
+      box-shadow: 0 1px 0 #1e3a8a;
+    }
+
+    .btn-red-key {
+      background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+      box-shadow: 0 4px 0 #7f1d1d;
+    }
+    .btn-red-key:active:not(:disabled) {
+      box-shadow: 0 1px 0 #7f1d1d;
+    }
+
+    .btn-amber-key {
+      background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+      box-shadow: 0 4px 0 #92400e;
+    }
+    .btn-amber-key:active:not(:disabled) {
+      box-shadow: 0 1px 0 #92400e;
+    }
+
+    .btn-emerald-key {
+      background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+      box-shadow: 0 4px 0 #065f46;
+    }
+    .btn-emerald-key:active:not(:disabled) {
+      box-shadow: 0 1px 0 #065f46;
+    }
+
+    /* 畫面震動特效（海盜跳出時觸發） */
+    @keyframes screenShake {
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      15% { transform: translate(-10px, 6px) rotate(-1deg); }
+      30% { transform: translate(10px, -6px) rotate(1deg); }
+      45% { transform: translate(-8px, -4px) rotate(-0.8deg); }
+      60% { transform: translate(8px, 4px) rotate(0.8deg); }
+      75% { transform: translate(-4px, 2px) rotate(-0.4deg); }
+    }
+    .shake-active {
+      animation: screenShake 0.55s cubic-bezier(.36,.07,.19,.97) both;
+    }
+
+    /* 呼吸燈外框（輪到某位玩家插劍時強調） */
+    @keyframes pulseGlowBlue {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.7); }
+      50% { box-shadow: 0 0 24px 6px rgba(59, 130, 246, 0.95); }
+    }
+    @keyframes pulseGlowRed {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+      50% { box-shadow: 0 0 24px 6px rgba(239, 68, 68, 0.95); }
+    }
+    .sword-turn-blue {
+      animation: pulseGlowBlue 1.4s infinite;
+    }
+    .sword-turn-red {
+      animation: pulseGlowRed 1.4s infinite;
+    }
+
+    /* 錯誤輕微左右搖晃動畫 */
+    @keyframes inputShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-6px); }
+      80% { transform: translateX(6px); }
+    }
+    .input-shake {
+      animation: inputShake 0.4s ease-in-out;
+    }
+
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.5);
+      border-radius: 999px;
+    }
+
+    /* 雙 3D 海盜桶畫布容器 */
+    .barrel-canvas-box canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      touch-action: none;
+      cursor: grab;
+    }
+    .barrel-canvas-box canvas:active {
+      cursor: grabbing;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ==================== 頂部導覽列 ==================== -->
+  <header class="w-full bg-slate-900/90 border-b-2 border-amber-400/40 px-3 sm:px-6 py-2.5 flex items-center justify-between shadow-lg z-30">
+    <div class="flex items-center gap-2 sm:gap-3">
+      <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-2xl shadow-md">
+        🏴‍☠️
+      </div>
+      <div>
+        <h1 class="text-base sm:text-xl md:text-2xl font-black tracking-wide text-amber-300 drop-shadow">
+          3D海盜桶對戰：雞兔同籠大挑戰
+        </h1>
+        <p class="text-xs text-slate-300 hidden sm:block">國小數學「假設法」雙人同機搶答競技</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 sm:gap-3">
+      <!-- 關卡進度指示徽章（遊戲中顯示） -->
+      <div id="header-level-badge" class="hidden bg-amber-500/20 border border-amber-400/60 text-amber-200 px-3 py-1 rounded-full text-xs sm:text-sm font-bold">
+        第 <span id="header-level-num" class="font-num text-base text-amber-300">1</span> / 10 關
+      </div>
+
+      <!-- 靜音切換按鈕 -->
+      <button id="btn-mute" onclick="toggleMute()" class="btn-3d bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white px-3 py-2 rounded-xl text-sm font-bold flex items-center gap-1.5 shadow">
+        <span id="mute-icon">🔊</span>
+        <span id="mute-text" class="hidden sm:inline">音效開啟</span>
+      </button>
+
+      <!-- 返回複習說明按鈕（遊戲中可隨時重開） -->
+      <button id="btn-back-intro" onclick="confirmResetToIntro()" class="hidden btn-3d bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold shadow">
+        📖 規則複習
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== 畫面 1：遊戲前「單元複習」與「雙人確認」 ==================== -->
+  <main id="intro-screen" class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 flex flex-col justify-between gap-5">
+    <!-- 歡迎橫幅 -->
+    <div class="bg-gradient-to-r from-amber-500/20 via-orange-500/20 to-rose-500/20 border-2 border-amber-400/50 rounded-3xl p-4 sm:p-5 text-center shadow-xl">
+      <div class="inline-block bg-amber-400 text-slate-900 font-black text-xs sm:text-sm px-3 py-1 rounded-full mb-2">
+        ⚓ 出航前特訓營 ⚓
+      </div>
+      <h2 class="text-xl sm:text-3xl font-black text-white mb-1">
+        歡迎來到海盜數學島！先複習「雞兔同籠秘笈」吧！
+      </h2>
+      <p class="text-sm sm:text-base text-amber-100">
+        兩位小小海盜獵人請一起閱讀秘笈與規則，都按下「準備好了」後就能啟動開戰按鈕！
+      </p>
+    </div>
+
+    <!-- 中間雙欄卡片：左邊單元複習、右邊遊戲規則 -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <!-- 卡片 A：單元內容複習（雞兔同籠秘笈） -->
+      <section class="bg-slate-800/90 border-2 border-sky-400/50 rounded-3xl p-5 shadow-xl flex flex-col justify-between">
+        <div>
+          <div class="flex items-center gap-2 mb-3">
+            <span class="text-2xl">📘</span>
+            <h3 class="text-lg sm:text-xl font-black text-sky-300">單元內容複習：雞兔同籠「假設法」</h3>
+          </div>
+
+          <p class="text-sm sm:text-base text-slate-200 leading-relaxed mb-3">
+            遇到兩種動物（或物品）混在一起時，只要用<span class="text-amber-300 font-bold">「假設法」三步驟</span>就能輕鬆破解：
+          </p>
+
+          <!-- 三步驟圖解卡片 -->
+          <div class="space-y-2.5 text-sm sm:text-base">
+            <div class="bg-slate-900/80 border border-sky-500/30 rounded-2xl p-3 flex items-start gap-3">
+              <span class="bg-sky-500 text-white font-num font-bold w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5">1</span>
+              <div>
+                <div class="font-bold text-sky-200">全部假設成「腳比較少的」（例如：全部都是雞 🐔）</div>
+                <div class="text-xs sm:text-sm text-slate-300">假設總腳數 ＝ 總頭數 × 2隻腳</div>
+              </div>
+            </div>
+
+            <div class="bg-slate-900/80 border border-sky-500/30 rounded-2xl p-3 flex items-start gap-3">
+              <span class="bg-sky-500 text-white font-num font-bold w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5">2</span>
+              <div>
+                <div class="font-bold text-sky-200">算一算「還差幾隻腳」</div>
+                <div class="text-xs sm:text-sm text-slate-300">總腳數差 ＝ 題目給的實際總腳數 － 假設總腳數</div>
+              </div>
+            </div>
+
+            <div class="bg-slate-900/80 border border-sky-500/30 rounded-2xl p-3 flex items-start gap-3">
+              <span class="bg-sky-500 text-white font-num font-bold w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5">3</span>
+              <div>
+                <div class="font-bold text-sky-200">除以「每隻腳數差」，求出腳多的動物 🐰</div>
+                <div class="text-xs sm:text-sm text-slate-300">兔子數量 ＝ 總腳數差 ÷ (4 － 2)</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 小範例展示 -->
+        <div class="mt-4 bg-gradient-to-r from-sky-950 to-indigo-950 border border-sky-400/40 rounded-2xl p-3.5">
+          <div class="text-xs font-bold text-amber-300 mb-1">💡 舉個小例子：雞兔共有 5 隻，共有 14 隻腳，兔子有幾隻？</div>
+          <div class="text-xs sm:text-sm text-slate-200 space-y-1">
+            <div>① 假設全是雞：5 × 2 ＝ <span class="font-num font-bold text-sky-300">10</span> 隻腳</div>
+            <div>② 實際多了：14 － 10 ＝ <span class="font-num font-bold text-amber-300">4</span> 隻腳</div>
+            <div>③ 兔子有：4 ÷ (4 － 2) ＝ <span class="font-num font-bold text-emerald-400 text-base">2 隻兔子</span>（雞就有 5－2＝3 隻）</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 卡片 B：遊戲規則說明 -->
+      <section class="bg-slate-800/90 border-2 border-amber-400/50 rounded-3xl p-5 shadow-xl flex flex-col justify-between">
+        <div>
+          <div class="flex items-center gap-2 mb-3">
+            <span class="text-2xl">⚔️</span>
+            <h3 class="text-lg sm:text-xl font-black text-amber-300">雙人海盜桶搶答規則</h3>
+          </div>
+
+          <ul class="space-y-3 text-sm sm:text-base text-slate-200">
+            <li class="bg-slate-900/80 border border-amber-500/30 rounded-2xl p-3 flex items-start gap-3">
+              <span class="text-xl shrink-0">🎯</span>
+              <div>
+                <span class="font-bold text-amber-200">10 關同題搶答對決：</span>
+                每關最上方會出現<span class="text-amber-300 font-bold">相同的數學題目</span>，藍隊（玩家 1）在左下、紅隊（玩家 2）在右下，使用各自數字鍵盤輸入答案並送出！
+              </div>
+            </li>
+
+            <li class="bg-slate-900/80 border border-amber-500/30 rounded-2xl p-3 flex items-start gap-3">
+              <span class="text-xl shrink-0">💭</span>
+              <div>
+                <span class="font-bold text-sky-300">答錯可以繼續想一想：</span>
+                如果送出錯誤答案，會提示<span class="text-amber-200 font-bold">「答案錯誤，請再仔細的想一想呦」</span>，可以重新計算再挑戰，直到其中一方率先答對！
+              </div>
+            </li>
+
+            <li class="bg-slate-900/80 border border-amber-500/30 rounded-2xl p-3 flex items-start gap-3">
+              <span class="text-xl shrink-0">🛢️</span>
+              <div>
+                <span class="font-bold text-rose-300">答對後出現雙方各自的海盜桶！</span>
+                只要有一方答對，畫面就會亮出<span class="text-amber-300 font-bold">藍隊與紅隊各自專屬的 16 孔海盜桶</span>，由<span class="text-rose-300 font-bold">未搶答成功（答錯）的那一方</span>在自己的海盜桶插入寶劍！
+              </div>
+            </li>
+
+            <li class="bg-slate-900/80 border border-amber-500/30 rounded-2xl p-3 flex items-start gap-3">
+              <span class="text-xl shrink-0">💥</span>
+              <div>
+                <span class="font-bold text-emerald-300">海盜大叔跳起就分勝負：</span>
+                若插完劍海盜大叔沒跳起，就繼續下一關；若某一方的<span class="text-amber-300 font-bold">海盜大叔跳起來</span>，則宣布<span class="text-emerald-300 font-bold">另一方（未讓海盜跳起的一方）</span>獲勝！
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="mt-4 bg-amber-500/15 border border-amber-400/40 rounded-2xl p-3 text-center text-xs sm:text-sm text-amber-200">
+          💡 提示小幫手就在題目右上角，卡關時可以一起點開看「假設法」引導步驟喔！
+        </div>
+      </section>
+    </div>
+
+    <!-- 底部雙方確認區 -->
+    <div class="bg-slate-900/95 border-2 border-slate-700 rounded-3xl p-4 sm:p-5 shadow-2xl">
+      <div class="text-center text-sm sm:text-base font-bold text-slate-200 mb-3">
+        👇 請兩位玩家都確認沒問題後，點擊各自按鈕再按「開始挑戰」 👇
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-4xl mx-auto mb-4">
+        <!-- 玩家 1 確認按鈕 -->
+        <button id="btn-ready-p1" onclick="togglePlayerReady(1)" class="btn-3d btn-blue-key text-white font-black text-base sm:text-lg py-3.5 px-5 rounded-2xl flex items-center justify-center gap-2.5 border-2 border-blue-300/40">
+          <span id="p1-ready-icon" class="text-2xl">⬜</span>
+          <span id="p1-ready-text">玩家 1（藍隊）已閱讀並準備好了！</span>
+        </button>
+
+        <!-- 玩家 2 確認按鈕 -->
+        <button id="btn-ready-p2" onclick="togglePlayerReady(2)" class="btn-3d btn-red-key text-white font-black text-base sm:text-lg py-3.5 px-5 rounded-2xl flex items-center justify-center gap-2.5 border-2 border-red-300/40">
+          <span id="p2-ready-icon" class="text-2xl">⬜</span>
+          <span id="p2-ready-text">玩家 2（紅隊）已閱讀並準備好了！</span>
+        </button>
+      </div>
+
+      <!-- 雙方確認後啟用的開始按鈕 -->
+      <div class="max-w-md mx-auto">
+        <button id="btn-start-game" onclick="startNewGame()" disabled class="btn-3d w-full bg-slate-700 text-slate-400 font-black text-lg sm:text-xl py-3.5 px-6 rounded-2xl border-2 border-slate-600 cursor-not-allowed transition-all">
+          🔒 請等待雙方都確認準備好
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- ==================== 畫面 2：上方共用題目 ＋ 下方左右獨立面板 ==================== -->
+  <main id="game-screen" class="hidden flex-1 w-full max-w-[1500px] mx-auto px-2 sm:px-5 py-3 flex flex-col gap-3">
+
+    <!-- ========== 上方區塊：共用題目卡片與假設法提示小幫手 ========== -->
+    <section class="w-full bg-gradient-to-r from-slate-900/95 via-indigo-950/95 to-slate-900/95 border-2 border-amber-400/70 rounded-3xl p-4 sm:p-5 shadow-2xl">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <div class="flex items-center gap-2">
+          <span id="shared-topic-tag" class="bg-amber-400 text-slate-950 text-xs sm:text-sm font-black px-3 py-1 rounded-full shadow">
+            第 1 關：基礎雞兔同籠
+          </span>
+          <span id="shared-icon-badge" class="text-xl sm:text-2xl">🐔🐰</span>
+        </div>
+
+        <button onclick="toggleSharedHint()" class="btn-3d bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/70 text-amber-200 text-xs sm:text-sm font-black px-3.5 py-1.5 rounded-full flex items-center gap-1.5 shadow">
+          <span>💡</span>
+          <span>假設法提示小幫手</span>
+        </button>
+      </div>
+
+      <!-- 共用大字題目區 -->
+      <div class="bg-slate-950/80 border border-amber-300/30 rounded-2xl p-4 sm:p-5 text-center">
+        <p id="shared-question-text" class="text-lg sm:text-2xl md:text-[26px] font-black text-white leading-relaxed tracking-wide">
+          題目載入中...
+        </p>
+      </div>
+
+      <!-- 可展開的假設法三步驟引導提示區 -->
+      <div id="shared-hint-box" class="hidden mt-3 bg-amber-950/90 border border-amber-400/60 rounded-2xl p-3.5 text-xs sm:text-sm md:text-base text-amber-100">
+        <div class="font-black text-amber-300 mb-1">🧭 假設法小提示（一起想一想）：</div>
+        <div id="shared-hint-content" class="leading-relaxed"></div>
+      </div>
+    </section>
+
+    <!-- ========== 下方區塊：左右雙人獨立作答面板 ========== -->
+    <section class="flex-1 grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-5 items-stretch">
+
+      <!-- 左下：玩家 1（藍隊獨立面板） -->
+      <div id="panel-p1" class="bg-gradient-to-b from-blue-950/95 to-slate-900/95 border-2 border-blue-500/70 rounded-3xl p-4 sm:p-5 flex flex-col justify-between shadow-2xl">
+        <div>
+          <!-- 玩家 1 頂部資訊列 -->
+          <div class="flex items-center justify-between bg-blue-900/60 border border-blue-400/40 rounded-2xl px-4 py-2.5 mb-3">
+            <div class="flex items-center gap-2.5">
+              <span class="w-9 h-9 rounded-xl bg-blue-500 text-white font-black text-base flex items-center justify-center shadow">P1</span>
+              <div>
+                <div class="font-black text-blue-200 text-base sm:text-lg">藍隊小海盜</div>
+                <div id="p1-status-badge" class="text-xs sm:text-sm font-bold text-blue-300">請輸入上方題目的答案</div>
+              </div>
+            </div>
+            <div class="text-right">
+              <div class="text-xs text-blue-300">搶答勝場</div>
+              <div class="font-num text-2xl sm:text-3xl font-black text-amber-300 leading-none">
+                <span id="p1-score">0</span> <span class="text-xs text-slate-300">勝</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 玩家 1 作答回饋區（答錯顯示「答案錯誤，請再仔細的想一想呦」） -->
+          <div id="p1-feedback-box" class="min-h-[52px] rounded-2xl px-3.5 py-2.5 mb-3 flex items-center justify-center text-center font-black text-sm sm:text-base bg-slate-900/70 border border-blue-400/30 text-blue-200">
+            準備好了嗎？算出答案就快輸入吧！
+          </div>
+        </div>
+
+        <!-- 數字顯示框與觸控鍵盤 -->
+        <div>
+          <div id="p1-display-box" class="bg-slate-950 border-2 border-blue-400/80 rounded-2xl px-4 py-2.5 mb-3 flex items-center justify-between">
+            <span class="text-sm sm:text-base font-bold text-blue-300">藍隊答案：</span>
+            <div class="flex items-center gap-2">
+              <span id="p1-input-display" class="font-num text-3xl sm:text-4xl font-black text-white tracking-wider min-w-[3.5rem] text-right">_</span>
+              <span id="p1-unit-label" class="text-base sm:text-lg font-bold text-slate-400">隻</span>
+            </div>
+          </div>
+
+          <div id="p1-keypad" class="grid grid-cols-3 gap-2 sm:gap-2.5">
+            <button onclick="pressDigit(1, '1')" class="btn-3d btn-blue-key text-white font-num text-2xl sm:text-3xl font-bold py-3 sm:py-3.5 rounded-2xl">1</button>
+            <button onclick="pressDigit(1, '2')" class="btn-3d btn-blue-key text-white font-num text-2xl sm:text-3xl font-bold py-3 sm:py-3.5 rounded-2xl">2</button>
+            <button onclick="pressDigit(1, '3')" class="btn-3d btn-blue-key text-white font-num text-2xl sm:text-3xl font-bold py-3 sm:py-3.5 rounded-2xl">3</button>
+            <button onclick="pressDigit(1, '4')" class="btn-3d btn-blue-key text-white font-num text-2xl sm:text-3xl font-bold py-3 sm:py-3.5 rounded-2xl">4</button>
+            <button onclick="pressDigit(1, '5')" class="btn-3d btn-blue-key text-white font-num text-2xl sm:text-3xl font-bold py-3 sm:py-3.5 rounded-2xl">5</button>
+            <button onclick="pressDigit(1, '6')" class="btn-3d btn-blue-key text-white font-num text-2xl sm:text-3xl font-bold py-3 sm:py-3.5 rounded-2xl">6</button>
+            <button onclick="pressDigit(1, '7')" class="btn-3d btn-blue-key text-white font-num text-2xl sm:text-3xl font-bold py-3 sm:py-3.5 rounded-2xl">7</button>
+            <button onclick="pressDigit(1, '8')" class="btn-3d btn-blue-key text-white font-num text-2xl sm:text-3xl font-bold py-3 sm:py-3.5 rounded-2xl">8</button>
+            <button onclick="pressDigit(1, '9')" class="btn-3d btn-blue-key text-white font-num text-2xl sm:text-3xl font-bold py-3 sm:py-3.5 rounded-2xl">9</button>
+            <button onclick="clearInput(1)" class="btn-3d btn-amber-key text-white text-base sm:text-lg font-black py-3 sm:py-3.5 rounded-2xl">清除</button>
+            <button onclick="pressDigit(1, '0')" class="btn-3d btn-blue-key text-white font-num text-2xl sm:text-3xl font-bold py-3 sm:py-3.5 rounded-2xl">0</button>
+            <button onclick="submitAnswer(1)" class="btn-3d btn-emerald-key text-white text-base sm:text-lg font-black py-3 sm:py-3.5 rounded-2xl">送出 ✔</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右下：玩家 2（紅隊獨立面板） -->
+      <div id="panel-p2" class="bg-gradient-to-b from-rose-950/95 to-slate-900/95 border-2 border-rose-500/70 rounded-3xl p-4 sm:p-5 flex flex-col justify-between shadow-2xl">
+        <div>
+          <!-- 玩家 2 頂部資訊列 -->
+          <div class="flex items-center justify-between bg-rose-900/60 border border-rose-400/40 rounded-2xl px-4 py-2.5 mb-3">
+            <div class="flex items-center gap-2.5">
+              <span class="w-9 h-9 rounded-xl bg-rose-500 text-white font-black text-base flex items-center justify-center shadow">P2</span>
+              <div>
+                <div class="font-black text-rose-200 text-base sm:text-lg">紅隊小海盜</div>
+                <div id="p2-status-badge" class="text-xs sm:text-sm font-bold text-rose-300">請輸入上方題目的答案</div>
+              </div>
+            </div>
+            <div class="text-right">
+              <div class="text-xs text-rose-300">搶答勝場</div>
+              <div class="font-num text-2xl sm:text-3xl font-black text-amber-300 leading-none">
+                <span id="p2-score">0</span> <span class="text-xs text-slate-300">勝</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 玩家 2 作答回饋區（答錯顯示「答案錯誤，請再仔細的想一想呦」） -->
+          <div id="p2-feedback-box" class="min-h-[52px] rounded-2xl px-3.5 py-2.5 mb-3 flex items-center justify-center text-center font-black text-sm sm:text-base bg-slate-900/70 border border-rose-400/30 text-rose-200">
+            準備好了嗎？算出答案就快輸入吧！
+          </div>
+        </div>
+
+        <!-- 數字顯示框與觸控鍵盤 -->
+        <div>
+          <div id="p2-display-box" class="bg-slate-950 border-2 border-rose-400/80 rounded-2xl px-4 py-2.5 mb-3 flex items-center justify-between">
+            <span class="text-sm sm:text-base font-bold text-rose-300">紅隊答案：</span>
+            <div class="flex items-center gap-2">
+              <span id="p2-input-display" class="font-num text-3xl sm:text-4xl font-black text-white tracking-wider min-w-[3.5rem] text-right">_</span>
+              <span id="p2-unit-label" class="text-base sm:text-lg font-bold text-slate-400">隻</span>
+            </div>
+          </div>
+
+          <div id="p2-keypad" class="grid grid-cols-3 gap-2 sm:gap-2.5">
+            <button onclick="pressDigit(2, '1')" class="btn-3d btn-red-key text-white font-num text-2xl sm:text-3xl font-bold py-3 sm:py-3.5 rounded-2xl">1</button>
+            <button onclick="pressDigit(2, '2')" class="btn-3d btn-red-key text-white font-num text-2xl sm:text-3xl font-bold py-3 sm:py-3.5 rounded-2xl">2</button>
+            <button onclick="pressDigit(2, '3')" class="btn-3d btn-red-key text-white font-num text-2xl sm:text-3xl font-bold py-3 sm:py-3.5 rounded-2xl">3</button>
+            <button onclick="pressDigit(2, '4')" class="btn-3d btn-red-key text-white font-num text-2xl sm:text-3xl font-bold py-3 sm:py-3.5 rounded-2xl">4</button>
+            <button onclick="pressDigit(2, '5')" class="btn-3d btn-red-key text-white font-num text-2xl sm:text-3xl font-bold py-3 sm:py-3.5 rounded-2xl">5</button>
+            <button onclick="pressDigit(2, '6')" class="btn-3d btn-red-key text-white font-num text-2xl sm:text-3xl font-bold py-3 sm:py-3.5 rounded-2xl">6</button>
+            <button onclick="pressDigit(2, '7')" class="btn-3d btn-red-key text-white font-num text-2xl sm:text-3xl font-bold py-3 sm:py-3.5 rounded-2xl">7</button>
+            <button onclick="pressDigit(2, '8')" class="btn-3d btn-red-key text-white font-num text-2xl sm:text-3xl font-bold py-3 sm:py-3.5 rounded-2xl">8</button>
+            <button onclick="pressDigit(2, '9')" class="btn-3d btn-red-key text-white font-num text-2xl sm:text-3xl font-bold py-3 sm:py-3.5 rounded-2xl">9</button>
+            <button onclick="clearInput(2)" class="btn-3d btn-amber-key text-white text-base sm:text-lg font-black py-3 sm:py-3.5 rounded-2xl">清除</button>
+            <button onclick="pressDigit(2, '0')" class="btn-3d btn-red-key text-white font-num text-2xl sm:text-3xl font-bold py-3 sm:py-3.5 rounded-2xl">0</button>
+            <button onclick="submitAnswer(2)" class="btn-3d btn-emerald-key text-white text-base sm:text-lg font-black py-3 sm:py-3.5 rounded-2xl">送出 ✔</button>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- ==================== 畫面 3：答對後才顯示的「雙 3D 海盜桶懲罰舞台」 ==================== -->
+  <div id="barrel-stage-overlay" class="hidden fixed inset-0 z-40 bg-slate-950/92 backdrop-blur-md flex flex-col justify-between p-2.5 sm:p-5 overflow-y-auto">
+    <div class="max-w-6xl w-full mx-auto flex-1 flex flex-col justify-between gap-3">
+
+      <!-- 頂部懲罰提示橫幅 -->
+      <div id="barrel-stage-banner" class="bg-slate-900 border-2 border-amber-400 rounded-3xl p-3.5 sm:p-4 text-center shadow-2xl">
+        <div id="barrel-banner-title" class="text-lg sm:text-2xl font-black text-amber-300">
+          🎉 藍隊搶答成功！請紅隊在自己的海盜桶插入寶劍！
+        </div>
+        <div id="barrel-banner-sub" class="text-xs sm:text-base text-slate-200 mt-1">
+          可直接點擊 3D 海盜桶上的空洞，或點擊下方 1~16 號洞口按鈕插入寶劍！
+        </div>
+      </div>
+
+      <!-- 雙人各自獨立的 3D 海盜桶並列區 -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-5 flex-1 items-stretch">
+
+        <!-- 左側：藍隊專屬 3D 海盜桶 -->
+        <div id="barrel-card-p1" class="bg-gradient-to-b from-blue-950/90 to-slate-900/95 border-2 border-blue-500/60 rounded-3xl p-3 sm:p-4 flex flex-col justify-between relative transition-all">
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-2">
+              <span class="bg-blue-600 text-white font-black text-xs sm:text-sm px-2.5 py-1 rounded-xl">藍隊海盜桶</span>
+              <span id="barrel-p1-role-tag" class="text-xs sm:text-sm font-bold text-blue-200">安全觀察中</span>
+            </div>
+            <div class="text-xs sm:text-sm font-bold text-slate-300">
+              剩餘空洞：<span id="barrel-p1-holes-left" class="font-num text-amber-300 text-base">16</span>/16
+            </div>
+          </div>
+
+          <!-- 藍隊 3D 畫布 -->
+          <div id="three-container-p1" class="barrel-canvas-box relative w-full h-[230px] sm:h-[280px] rounded-2xl overflow-hidden bg-gradient-to-b from-sky-900/35 to-amber-950/35 border border-blue-400/30">
+            <div id="barrel-p1-lock-mask" class="hidden absolute inset-0 bg-slate-950/55 backdrop-blur-[1px] z-10 flex items-center justify-center pointer-events-none">
+              <span class="bg-slate-900/90 border border-blue-400/50 text-blue-200 font-black text-sm sm:text-base px-4 py-2 rounded-2xl shadow-lg">
+                🛡️ 本回合藍隊安全過關！
+              </span>
+            </div>
+          </div>
+
+          <!-- 藍隊旋轉與 1~16 快捷洞口選擇器 -->
+          <div class="mt-2.5 space-y-2">
+            <div class="flex gap-2">
+              <button onclick="rotateSingleBarrel(1, -1)" class="btn-3d flex-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-blue-200 text-xs font-bold py-1.5 rounded-xl">↺ 往左轉桶身</button>
+              <button onclick="rotateSingleBarrel(1, 1)" class="btn-3d flex-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-blue-200 text-xs font-bold py-1.5 rounded-xl">往右轉桶身 ↻</button>
+            </div>
+            <div id="hole-buttons-p1" class="grid grid-cols-8 gap-1">
+              <!-- JS 動態產生 1~16 洞口按鈕 -->
+            </div>
+          </div>
+        </div>
+
+        <!-- 右側：紅隊專屬 3D 海盜桶 -->
+        <div id="barrel-card-p2" class="bg-gradient-to-b from-rose-950/90 to-slate-900/95 border-2 border-rose-500/60 rounded-3xl p-3 sm:p-4 flex flex-col justify-between relative transition-all">
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-2">
+              <span class="bg-rose-600 text-white font-black text-xs sm:text-sm px-2.5 py-1 rounded-xl">紅隊海盜桶</span>
+              <span id="barrel-p2-role-tag" class="text-xs sm:text-sm font-bold text-rose-200">安全觀察中</span>
+            </div>
+            <div class="text-xs sm:text-sm font-bold text-slate-300">
+              剩餘空洞：<span id="barrel-p2-holes-left" class="font-num text-amber-300 text-base">16</span>/16
+            </div>
+          </div>
+
+          <!-- 紅隊 3D 畫布 -->
+          <div id="three-container-p2" class="barrel-canvas-box relative w-full h-[230px] sm:h-[280px] rounded-2xl overflow-hidden bg-gradient-to-b from-rose-900/35 to-amber-950/35 border border-rose-400/30">
+            <div id="barrel-p2-lock-mask" class="hidden absolute inset-0 bg-slate-950/55 backdrop-blur-[1px] z-10 flex items-center justify-center pointer-events-none">
+              <span class="bg-slate-900/90 border border-rose-400/50 text-rose-200 font-black text-sm sm:text-base px-4 py-2 rounded-2xl shadow-lg">
+                🛡️ 本回合紅隊安全過關！
+              </span>
+            </div>
+          </div>
+
+          <!-- 紅隊旋轉與 1~16 快捷洞口選擇器 -->
+          <div class="mt-2.5 space-y-2">
+            <div class="flex gap-2">
+              <button onclick="rotateSingleBarrel(2, -1)" class="btn-3d flex-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-rose-200 text-xs font-bold py-1.5 rounded-xl">↺ 往左轉桶身</button>
+              <button onclick="rotateSingleBarrel(2, 1)" class="btn-3d flex-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-rose-200 text-xs font-bold py-1.5 rounded-xl">往右轉桶身 ↻</button>
+            </div>
+            <div id="hole-buttons-p2" class="grid grid-cols-8 gap-1">
+              <!-- JS 動態產生 1~16 洞口按鈕 -->
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- 底部安全過關後「進入下一關」按鈕區（插劍安全後顯示） -->
+      <div id="next-level-bar" class="hidden bg-slate-900/95 border-2 border-emerald-400 rounded-2xl p-3 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-xl">
+        <div id="next-level-msg" class="text-sm sm:text-base font-black text-emerald-300 text-center sm:text-left">
+          😮‍💨 安全過關！海盜大叔沒有跳起來！準備進入下一關！
+        </div>
+        <button id="btn-proceed-next" onclick="proceedAfterSafeSword()" class="btn-3d btn-emerald-key text-white font-black text-base sm:text-lg py-2.5 px-6 rounded-xl shrink-0">
+          繼續下一關 ➔
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ==================== 畫面 4：結算與題目解析彈窗 ==================== -->
+  <div id="gameover-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+    <div class="bg-slate-900 border-2 border-amber-400 rounded-3xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <!-- 結算標頭 -->
+      <div id="gameover-header" class="bg-gradient-to-r from-amber-500/30 via-orange-500/30 to-rose-500/30 border-b border-amber-400/40 p-5 text-center">
+        <div id="gameover-emoji" class="text-5xl mb-2">🏴‍☠️🏆</div>
+        <h2 id="gameover-title" class="text-2xl sm:text-3xl font-black text-amber-300">
+          海盜大叔跳出來了！藍隊獲得勝利！
+        </h2>
+        <p id="gameover-subtitle" class="text-sm sm:text-base text-slate-200 mt-1">
+          紅隊的海盜大叔彈飛出來，未讓海盜大叔跳起的藍隊成為大贏家！
+        </p>
+
+        <!-- 雙方搶答勝場比較卡 -->
+        <div class="grid grid-cols-2 gap-3 max-w-md mx-auto mt-4">
+          <div class="bg-blue-950/90 border border-blue-400/50 rounded-2xl p-2.5">
+            <div class="text-xs text-blue-300 font-bold">玩家 1（藍隊）搶答勝場</div>
+            <div class="font-num text-2xl font-black text-white"><span id="final-p1-score">0</span> 關</div>
+          </div>
+          <div class="bg-rose-950/90 border border-rose-400/50 rounded-2xl p-2.5">
+            <div class="text-xs text-rose-300 font-bold">玩家 2（紅隊）搶答勝場</div>
+            <div class="font-num text-2xl font-black text-white"><span id="final-p2-score">0</span> 關</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 歷關題目與假設法詳解清單 -->
+      <div class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-3">
+        <h3 class="text-base sm:text-lg font-black text-amber-200 flex items-center gap-2">
+          <span>📝</span> 本局挑戰紀錄與「假設法」詳解
+        </h3>
+        <div id="review-list" class="space-y-2.5 text-sm">
+          <!-- 動態產生每回合解析 -->
+        </div>
+      </div>
+
+      <!-- 底部按鈕列 -->
+      <div class="p-4 bg-slate-950 border-t border-slate-800 flex flex-col sm:flex-row gap-3 justify-center">
+        <button onclick="restartGameDirectly()" class="btn-3d btn-emerald-key text-white font-black text-base sm:text-lg py-3 px-6 rounded-2xl flex items-center justify-center gap-2">
+          🔄 再玩一次（重新隨機機關洞）
+        </button>
+        <button onclick="backToIntroFromModal()" class="btn-3d bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-base py-3 px-6 rounded-2xl">
+          📖 回到單元複習
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 自訂確認對話框（取代 confirm()） -->
+  <div id="custom-confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border-2 border-amber-400/70 rounded-3xl max-w-md w-full p-6 text-center shadow-2xl">
+      <div class="text-4xl mb-2">🧭</div>
+      <h3 class="text-xl font-black text-white mb-2">要返回「規則與單元複習」嗎？</h3>
+      <p class="text-sm text-slate-300 mb-5">返回後目前這局的對戰進度將會重置喔！</p>
+      <div class="flex gap-3 justify-center">
+        <button onclick="closeConfirmModal()" class="btn-3d bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 px-5 rounded-xl">
+          繼續對戰
+        </button>
+        <button onclick="executeReturnToIntro()" class="btn-3d btn-amber-key text-white font-black py-2.5 px-5 rounded-xl">
+          確定返回
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. Web Audio API 音效合成系統（無需任何外部音檔）
+     * =========================================================================
+     */
+    const SoundFX = {
+      ctx: null,
+      muted: false,
+
+      init() {
+        if (!this.ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) {
+            this.ctx = new AudioContext();
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      },
+
+      playKey() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(580, now);
+        osc.frequency.exponentialRampToValueAtTime(820, now + 0.05);
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.06);
+      },
+
+      playCorrect() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const notes = [659.25, 880, 1046.5];
+        notes.forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.09);
+          gain.gain.setValueAtTime(0.22, now + idx * 0.09);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.09 + 0.25);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + idx * 0.09);
+          osc.stop(now + idx * 0.09 + 0.26);
+        });
+      },
+
+      playWrong() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(210, now);
+        osc.frequency.linearRampToValueAtTime(145, now + 0.28);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.32);
+      },
+
+      playSwordSafe() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(320, now);
+        osc.frequency.exponentialRampToValueAtTime(95, now + 0.16);
+        gain.gain.setValueAtTime(0.3, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.19);
+      },
+
+      playPirateLaunch() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.exponentialRampToValueAtTime(980, now + 0.45);
+        gain.gain.setValueAtTime(0.28, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.56);
+
+        const fanfare = [523.25, 659.25, 783.99, 1046.5];
+        fanfare.forEach((f, i) => {
+          const o = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          o.type = 'triangle';
+          o.frequency.setValueAtTime(f, now + 0.35 + i * 0.08);
+          g.gain.setValueAtTime(0.18, now + 0.35 + i * 0.08);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.35 + i * 0.08 + 0.45);
+          o.connect(g);
+          g.connect(this.ctx.destination);
+          o.start(now + 0.35 + i * 0.08);
+          o.stop(now + 0.35 + i * 0.08 + 0.46);
+        });
+      },
+
+      playReady() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(523.25, now);
+        osc.frequency.setValueAtTime(783.99, now + 0.08);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.23);
+      }
+    };
+
+    function toggleMute() {
+      SoundFX.muted = !SoundFX.muted;
+      document.getElementById('mute-icon').textContent = SoundFX.muted ? '🔇' : '🔊';
+      document.getElementById('mute-text').textContent = SoundFX.muted ? '已靜音' : '音效開啟';
+      if (!SoundFX.muted) SoundFX.playKey();
+    }
+
+    /**
+     * =========================================================================
+     * 2. 10 關漸進式「雞兔同籠」共用題庫生成器
+     * =========================================================================
+     */
+    function randInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function buildQuestionByLevel(level) {
+      switch (level) {
+        case 1: {
+          const totalHeads = randInt(5, 8);
+          const rabbits = randInt(1, totalHeads - 1);
+          const chickens = totalHeads - rabbits;
+          const totalLegs = chickens * 2 + rabbits * 4;
+          return {
+            topic: '第 1 關：基礎雞兔同籠',
+            icons: '🐔🐰',
+            text: `籠子裡有雞和兔子共 <span class="text-amber-300 font-num text-2xl sm:text-3xl">${totalHeads}</span> 隻，數一數共有 <span class="text-amber-300 font-num text-2xl sm:text-3xl">${totalLegs}</span> 隻腳，請問<span class="underline decoration-amber-400">兔子</span>有幾隻？`,
+            plainText: `雞兔共 ${totalHeads} 隻，共有 ${totalLegs} 隻腳，求兔子有幾隻？`,
+            answer: rabbits,
+            unit: '隻',
+            hint: `① 假設全部都是雞：${totalHeads} × 2 ＝ ${totalHeads * 2} 隻腳。<br>② 實際多了：${totalLegs} － ${totalHeads * 2} ＝ ${totalLegs - totalHeads * 2} 隻腳。<br>③ 每隻兔子比雞多 2 隻腳，除以 (4－2) 就是兔子數量！`,
+            explanation: `假設全是雞有 ${totalHeads * 2} 隻腳，相差 ${totalLegs - totalHeads * 2} 隻腳；${totalLegs - totalHeads * 2} ÷ (4－2) ＝ ${rabbits} 隻兔子。`
+          };
+        }
+
+        case 2: {
+          const totalHeads = randInt(8, 12);
+          const rabbits = randInt(2, totalHeads - 2);
+          const chickens = totalHeads - rabbits;
+          const totalLegs = chickens * 2 + rabbits * 4;
+          return {
+            topic: '第 2 關：反求雞的數量',
+            icons: '🐔🐰',
+            text: `農場裡有雞和兔子共 <span class="text-amber-300 font-num text-2xl sm:text-3xl">${totalHeads}</span> 隻，共有 <span class="text-amber-300 font-num text-2xl sm:text-3xl">${totalLegs}</span> 隻腳，請問<span class="underline decoration-amber-400">雞</span>有幾隻？`,
+            plainText: `雞兔共 ${totalHeads} 隻，共有 ${totalLegs} 隻腳，求雞有幾隻？`,
+            answer: chickens,
+            unit: '隻',
+            hint: `① 先用假設法算出兔子：(${totalLegs} － ${totalHeads}×2) ÷ (4－2)。<br>② 題目問的是「雞」，別忘了用總頭數 ${totalHeads} 減去兔子數量喔！`,
+            explanation: `先求兔子：(${totalLegs} － ${totalHeads * 2}) ÷ 2 ＝ ${rabbits} 隻，再用總頭數減兔子：${totalHeads} － ${rabbits} ＝ ${chickens} 隻雞。`
+          };
+        }
+
+        case 3: {
+          const totalHeads = randInt(10, 14);
+          const turtles = randInt(2, totalHeads - 2);
+          const cranes = totalHeads - turtles;
+          const totalLegs = cranes * 2 + turtles * 4;
+          return {
+            topic: '第 3 關：仙鶴與烏龜',
+            icons: '🦩🐢',
+            text: `池塘邊有仙鶴(2隻腳)和烏龜(4隻腳)共 <span class="text-amber-300 font-num text-2xl sm:text-3xl">${totalHeads}</span> 隻，共有 <span class="text-amber-300 font-num text-2xl sm:text-3xl">${totalLegs}</span> 隻腳，請問<span class="underline decoration-amber-400">烏龜</span>有幾隻？`,
+            plainText: `仙鶴與烏龜共 ${totalHeads} 隻，共 ${totalLegs} 隻腳，求烏龜有幾隻？`,
+            answer: turtles,
+            unit: '隻',
+            hint: `① 假設全部都是 2 隻腳的仙鶴：${totalHeads} × 2 ＝ ${totalHeads * 2} 隻腳。<br>② 用 (${totalLegs} － ${totalHeads * 2}) 除以每隻腳數差 (4－2) 就是烏龜！`,
+            explanation: `假設全是仙鶴有 ${totalHeads * 2} 隻腳；(${totalLegs} － ${totalHeads * 2}) ÷ (4－2) ＝ ${turtles} 隻烏龜。`
+          };
+        }
+
+        case 4: {
+          const totalVehicles = randInt(10, 15);
+          const cars = randInt(3, totalVehicles - 2);
+          const scooters = totalVehicles - cars;
+          const totalWheels = scooters * 2 + cars * 4;
+          return {
+            topic: '第 4 關：停車場輪子謎題',
+            icons: '🛵🚗',
+            text: `停車場停了機車(2輪)和汽車(4輪)共 <span class="text-amber-300 font-num text-2xl sm:text-3xl">${totalVehicles}</span> 輛，共有 <span class="text-amber-300 font-num text-2xl sm:text-3xl">${totalWheels}</span> 個輪子，請問<span class="underline decoration-amber-400">汽車</span>有幾輛？`,
+            plainText: `機車與汽車共 ${totalVehicles} 輛，共 ${totalWheels} 個輪子，求汽車有幾輛？`,
+            answer: cars,
+            unit: '輛',
+            hint: `① 假設全部都是 2 輪機車：${totalVehicles} × 2 ＝ ${totalVehicles * 2} 個輪子。<br>② (${totalWheels} － ${totalVehicles * 2}) ÷ (4－2) ＝ 汽車數量。`,
+            explanation: `假設全是機車有 ${totalVehicles * 2} 輪；(${totalWheels} － ${totalVehicles * 2}) ÷ (4－2) ＝ ${cars} 輛汽車。`
+          };
+        }
+
+        case 5: {
+          const totalVehicles = randInt(10, 15);
+          const tricycles = randInt(3, totalVehicles - 2);
+          const bicycles = totalVehicles - tricycles;
+          const totalWheels = bicycles * 2 + tricycles * 3;
+          return {
+            topic: '第 5 關：腳踏車與三輪車',
+            icons: '🚲🛺',
+            text: `公園裡有腳踏車(2輪)和三輪車(3輪)共 <span class="text-amber-300 font-num text-2xl sm:text-3xl">${totalVehicles}</span> 輛，共有 <span class="text-amber-300 font-num text-2xl sm:text-3xl">${totalWheels}</span> 個輪子，請問<span class="underline decoration-amber-400">三輪車</span>有幾輛？`,
+            plainText: `腳踏車與三輪車共 ${totalVehicles} 輛，共 ${totalWheels} 個輪子，求三輪車有幾輛？`,
+            answer: tricycles,
+            unit: '輛',
+            hint: `⚠️ 注意喔！三輪車比腳踏車只多 <span class="text-amber-300 font-bold">1 個輪子</span> (3－2＝1)！<br>① 假設全是腳踏車：${totalVehicles} × 2 ＝ ${totalVehicles * 2} 輪。<br>② (${totalWheels} － ${totalVehicles * 2}) ÷ (3－2) ＝ 三輪車數量。`,
+            explanation: `假設全是腳踏車有 ${totalVehicles * 2} 輪；(${totalWheels} － ${totalVehicles * 2}) ÷ (3－2) ＝ ${tricycles} 輛三輪車。`
+          };
+        }
+
+        case 6: {
+          const totalCoins = randInt(10, 16);
+          const tenCoins = randInt(3, totalCoins - 2);
+          const fiveCoins = totalCoins - tenCoins;
+          const totalMoney = fiveCoins * 5 + tenCoins * 10;
+          return {
+            topic: '第 6 關：海盜寶箱硬幣',
+            icons: '🪙💰',
+            text: `寶箱裡有 5 元和 10 元硬幣共 <span class="text-amber-300 font-num text-2xl sm:text-3xl">${totalCoins}</span> 個，總共 <span class="text-amber-300 font-num text-2xl sm:text-3xl">${totalMoney}</span> 元，請問 <span class="underline decoration-amber-400">10 元硬幣</span>有幾個？`,
+            plainText: `5元與10元硬幣共 ${totalCoins} 個，總共 ${totalMoney} 元，求10元有幾個？`,
+            answer: tenCoins,
+            unit: '個',
+            hint: `① 假設全部都是 5 元硬幣：${totalCoins} × 5 ＝ ${totalCoins * 5} 元。<br>② 每個 10 元比 5 元多 5 元：( ${totalMoney} － ${totalCoins * 5} ) ÷ (10－5) ＝ 10元硬幣數量。`,
+            explanation: `假設全是 5 元共 ${totalCoins * 5} 元；(${totalMoney} － ${totalCoins * 5}) ÷ (10－5) ＝ ${tenCoins} 個 10 元硬幣。`
+          };
+        }
+
+        case 7: {
+          const totalTickets = randInt(8, 14);
+          const fullTickets = randInt(2, totalTickets - 2);
+          const halfTickets = totalTickets - fullTickets;
+          const totalCost = fullTickets * 100 + halfTickets * 50;
+          return {
+            topic: '第 7 關：動物園門票大作戰',
+            icons: '🎟️🦁',
+            text: `買動物園全票(100元)和半票(50元)共 <span class="text-amber-300 font-num text-2xl sm:text-3xl">${totalTickets}</span> 張，總共花了 <span class="text-amber-300 font-num text-2xl sm:text-3xl">${totalCost}</span> 元，請問<span class="underline decoration-amber-400">全票</span>有幾張？`,
+            plainText: `全票100元與半票50元共 ${totalTickets} 張，共 ${totalCost} 元，求全票有幾張？`,
+            answer: fullTickets,
+            unit: '張',
+            hint: `① 假設全部買半票(50元)：${totalTickets} × 50 ＝ ${totalTickets * 50} 元。<br>② 全票比半票多 50 元：(${totalCost} － ${totalTickets * 50}) ÷ (100－50) ＝ 全票張數。`,
+            explanation: `假設全是半票共 ${totalTickets * 50} 元；(${totalCost} － ${totalTickets * 50}) ÷ (100－50) ＝ ${fullTickets} 張全票。`
+          };
+        }
+
+        case 8: {
+          const totalBugs = randInt(8, 12);
+          const spiders = randInt(2, totalBugs - 2);
+          const dragonflies = totalBugs - spiders;
+          const totalLegs = dragonflies * 6 + spiders * 8;
+          return {
+            topic: '第 8 關：昆蟲與蜘蛛觀察家',
+            icons: '🐝🕷️',
+            text: `草叢裡有蜻蜓(6隻腳)和蜘蛛(8隻腳)共 <span class="text-amber-300 font-num text-2xl sm:text-3xl">${totalBugs}</span> 隻，共有 <span class="text-amber-300 font-num text-2xl sm:text-3xl">${totalLegs}</span> 隻腳，請問<span class="underline decoration-amber-400">蜘蛛</span>有幾隻？`,
+            plainText: `蜻蜓(6腳)與蜘蛛(8腳)共 ${totalBugs} 隻，共 ${totalLegs} 隻腳，求蜘蛛有幾隻？`,
+            answer: spiders,
+            unit: '隻',
+            hint: `① 假設全部都是 6 隻腳的蜻蜓：${totalBugs} × 6 ＝ ${totalBugs * 6} 隻腳。<br>② 蜘蛛比蜻蜓多 2 隻腳：(${totalLegs} － ${totalBugs * 6}) ÷ (8－6) ＝ 蜘蛛數量。`,
+            explanation: `假設全是蜻蜓有 ${totalBugs * 6} 隻腳；(${totalLegs} － ${totalBugs * 6}) ÷ (8－6) ＝ ${spiders} 隻蜘蛛。`
+          };
+        }
+
+        case 9: {
+          const totalQ = 10;
+          const correctCount = randInt(5, 9);
+          const wrongCount = totalQ - correctCount;
+          const finalScore = correctCount * 5 - wrongCount * 2;
+          return {
+            topic: '第 9 關：海盜搶答積分賽',
+            icons: '🎯⭐',
+            text: `搶答比賽共 <span class="text-amber-300 font-num text-2xl sm:text-3xl">10</span> 題，答對得 5 分、答錯倒扣 2 分。小海盜最後得到 <span class="text-amber-300 font-num text-2xl sm:text-3xl">${finalScore}</span> 分，請問他<span class="underline decoration-amber-400">答對</span>幾題？`,
+            plainText: `共10題，答對得5分、答錯倒扣2分，總分 ${finalScore} 分，求答對幾題？`,
+            answer: correctCount,
+            unit: '題',
+            hint: `💡 假設 10 題全部答對可得 10 × 5 ＝ 50 分！<br>⚠️ 每答錯 1 題，不只沒拿到 5 分還倒扣 2 分，所以一來一回會少 <span class="text-amber-300 font-bold">5 ＋ 2 ＝ 7 分</span>！<br>① 答錯題數 ＝ (50 － ${finalScore}) ÷ 7。<br>② 答對題數 ＝ 10 － 答錯題數。`,
+            explanation: `假設全對得 50 分，每錯 1 題少 5＋2＝7 分；錯 (50－${finalScore}) ÷ 7 ＝ ${wrongCount} 題，所以答對 10－${wrongCount} ＝ ${correctCount} 題。`
+          };
+        }
+
+        case 10:
+        default: {
+          const totalHeads = randInt(20, 30);
+          const rabbits = randInt(6, totalHeads - 6);
+          const chickens = totalHeads - rabbits;
+          const totalLegs = chickens * 2 + rabbits * 4;
+          return {
+            topic: '第 10 關：👑 終極海盜寶藏關',
+            icons: '👑🐔🐰',
+            text: `藏寶洞裡有雞和兔子共 <span class="text-amber-300 font-num text-2xl sm:text-3xl">${totalHeads}</span> 隻，數出共有 <span class="text-amber-300 font-num text-2xl sm:text-3xl">${totalLegs}</span> 隻腳，解開密碼：<span class="underline decoration-amber-400">兔子</span>有幾隻？`,
+            plainText: `【終極關】雞兔共 ${totalHeads} 隻，共有 ${totalLegs} 隻腳，求兔子有幾隻？`,
+            answer: rabbits,
+            unit: '隻',
+            hint: `① 假設全部都是雞：${totalHeads} × 2 ＝ ${totalHeads * 2} 隻腳。<br>② 總腳數差：${totalLegs} － ${totalHeads * 2} ＝ ${totalLegs - totalHeads * 2} 隻腳。<br>③ 除以 (4－2) 就是兔子數量！加油，這是最後一關！`,
+            explanation: `假設全是雞有 ${totalHeads * 2} 隻腳；(${totalLegs} － ${totalHeads * 2}) ÷ (4－2) ＝ ${rabbits} 隻兔子。`
+          };
+        }
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 3. 遊戲核心狀態機 (Game State)
+     * =========================================================================
+     */
+    const gameState = {
+      phase: 'INTRO', // 'INTRO' | 'ANSWERING' | 'SWORD_PENALTY' | 'ANIMATING' | 'SAFE_WAITING_NEXT' | 'GAME_OVER'
+      p1Ready: false,
+      p2Ready: false,
+      level: 1,
+      maxLevels: 10,
+      currentQuestion: null,
+
+      // 雙方各自的獨立海盜桶狀態（各有 16 個洞與獨立隨機機關洞）
+      barrels: {
+        1: { trapHole: 1, occupiedHoles: new Set() },
+        2: { trapHole: 1, occupiedHoles: new Set() }
+      },
+
+      // 玩家狀態
+      players: {
+        1: { roundWins: 0, input: '' },
+        2: { roundWins: 0, input: '' }
+      },
+
+      roundWinner: null, // 本關率先答對的玩家 (1 or 2)
+      penaltyPlayer: null, // 本關需要插入自己海盜桶的玩家 (2 or 1)
+      history: []
+    };
+
+    // 雙人閱讀確認切換
+    function togglePlayerReady(playerNum) {
+      SoundFX.init();
+      SoundFX.playReady();
+      if (playerNum === 1) {
+        gameState.p1Ready = !gameState.p1Ready;
+        const btn = document.getElementById('btn-ready-p1');
+        const icon = document.getElementById('p1-ready-icon');
+        const text = document.getElementById('p1-ready-text');
+        if (gameState.p1Ready) {
+          icon.textContent = '✅';
+          text.textContent = '玩家 1（藍隊）已準備就緒！';
+          btn.classList.add('ring-4', 'ring-emerald-400');
+        } else {
+          icon.textContent = '⬜';
+          text.textContent = '玩家 1（藍隊）已閱讀並準備好了！';
+          btn.classList.remove('ring-4', 'ring-emerald-400');
+        }
+      } else {
+        gameState.p2Ready = !gameState.p2Ready;
+        const btn = document.getElementById('btn-ready-p2');
+        const icon = document.getElementById('p2-ready-icon');
+        const text = document.getElementById('p2-ready-text');
+        if (gameState.p2Ready) {
+          icon.textContent = '✅';
+          text.textContent = '玩家 2（紅隊）已準備就緒！';
+          btn.classList.add('ring-4', 'ring-emerald-400');
+        } else {
+          icon.textContent = '⬜';
+          text.textContent = '玩家 2（紅隊）已閱讀並準備好了！';
+          btn.classList.remove('ring-4', 'ring-emerald-400');
+        }
+      }
+
+      const startBtn = document.getElementById('btn-start-game');
+      if (gameState.p1Ready && gameState.p2Ready) {
+        startBtn.disabled = false;
+        startBtn.className = 'btn-3d btn-emerald-key w-full text-white font-black text-lg sm:text-xl py-3.5 px-6 rounded-2xl border-2 border-emerald-300 shadow-xl cursor-pointer transition-all';
+        startBtn.textContent = '🚀 雙方已確認！開始第 1 關挑戰！';
+      } else {
+        startBtn.disabled = true;
+        startBtn.className = 'btn-3d w-full bg-slate-700 text-slate-400 font-black text-lg sm:text-xl py-3.5 px-6 rounded-2xl border-2 border-slate-600 cursor-not-allowed transition-all';
+        startBtn.textContent = '🔒 請等待雙方都確認準備好';
+      }
+    }
+
+    // 開始全新一局遊戲
+    function startNewGame() {
+      SoundFX.init();
+      SoundFX.playReady();
+
+      gameState.level = 1;
+      gameState.history = [];
+
+      // 為藍隊與紅隊各自隨機指定 1~16 的秘密機關洞
+      gameState.barrels[1] = { trapHole: randInt(1, 16), occupiedHoles: new Set() };
+      gameState.barrels[2] = { trapHole: randInt(1, 16), occupiedHoles: new Set() };
+
+      gameState.players[1] = { roundWins: 0, input: '' };
+      gameState.players[2] = { roundWins: 0, input: '' };
+
+      document.getElementById('p1-score').textContent = '0';
+      document.getElementById('p2-score').textContent = '0';
+      document.getElementById('barrel-p1-holes-left').textContent = '16';
+      document.getElementById('barrel-p2-holes-left').textContent = '16';
+
+      // 切換畫面（作答階段隱藏雙海盜桶彈層）
+      document.getElementById('intro-screen').classList.add('hidden');
+      document.getElementById('gameover-modal').classList.add('hidden');
+      document.getElementById('barrel-stage-overlay').classList.add('hidden');
+      document.getElementById('game-screen').classList.remove('hidden');
+      document.getElementById('header-level-badge').classList.remove('hidden');
+      document.getElementById('btn-back-intro').classList.remove('hidden');
+
+      // 重置雙海盜桶 3D 狀態（若尚未初始化則會在第一次顯示海盜桶時建立）
+      DualBarrelManager.resetAll();
+
+      loadLevel(1);
+    }
+
+    // 載入指定關卡（兩邊題目完全相同）
+    function loadLevel(lvl) {
+      gameState.level = lvl;
+      gameState.phase = 'ANSWERING';
+      gameState.roundWinner = null;
+      gameState.penaltyPlayer = null;
+
+      // 確保海盜桶在答題階段是隱藏的
+      document.getElementById('barrel-stage-overlay').classList.add('hidden');
+      document.getElementById('header-level-num').textContent = lvl;
+
+      const q = buildQuestionByLevel(lvl);
+      gameState.currentQuestion = q;
+
+      // 更新上方共用題目與提示
+      document.getElementById('shared-topic-tag').textContent = q.topic;
+      document.getElementById('shared-icon-badge').textContent = q.icons;
+      document.getElementById('shared-question-text').innerHTML = q.text;
+      document.getElementById('shared-hint-content').innerHTML = q.hint;
+      document.getElementById('shared-hint-box').classList.add('hidden');
+
+      // 重置下方左右兩側玩家面板
+      [1, 2].forEach((p) => {
+        gameState.players[p].input = '';
+        document.getElementById(`p${p}-unit-label`).textContent = q.unit;
+        document.getElementById(`p${p}-input-display`).textContent = '_';
+
+        const fb = document.getElementById(`p${p}-feedback-box`);
+        fb.className = p === 1
+          ? 'min-h-[52px] rounded-2xl px-3.5 py-2.5 mb-3 flex items-center justify-center text-center font-black text-sm sm:text-base bg-slate-900/70 border border-blue-400/30 text-blue-200'
+          : 'min-h-[52px] rounded-2xl px-3.5 py-2.5 mb-3 flex items-center justify-center text-center font-black text-sm sm:text-base bg-slate-900/70 border border-rose-400/30 text-rose-200';
+        fb.textContent = '準備好了嗎？算出答案就快輸入吧！';
+
+        const status = document.getElementById(`p${p}-status-badge`);
+        status.textContent = '請輸入上方題目的答案';
+        status.className = p === 1 ? 'text-xs sm:text-sm font-bold text-blue-300' : 'text-xs sm:text-sm font-bold text-rose-300';
+
+        setKeypadEnabled(p, true);
+      });
+    }
+
+    function toggleSharedHint() {
+      SoundFX.playKey();
+      const box = document.getElementById('shared-hint-box');
+      box.classList.toggle('hidden');
+    }
+
+    function setKeypadEnabled(playerNum, enabled) {
+      const keypad = document.getElementById(`p${playerNum}-keypad`);
+      const buttons = keypad.querySelectorAll('button');
+      buttons.forEach((btn) => {
+        btn.disabled = !enabled;
+        if (enabled) {
+          btn.classList.remove('opacity-45', 'cursor-not-allowed');
+        } else {
+          btn.classList.add('opacity-45', 'cursor-not-allowed');
+        }
+      });
+    }
+
+    // 數字鍵盤輸入
+    function pressDigit(playerNum, digit) {
+      if (gameState.phase !== 'ANSWERING') return;
+      const pState = gameState.players[playerNum];
+
+      SoundFX.playKey();
+      if (pState.input.length >= 3) return;
+      if (pState.input === '0') {
+        pState.input = digit;
+      } else {
+        pState.input += digit;
+      }
+      document.getElementById(`p${playerNum}-input-display`).textContent = pState.input;
+    }
+
+    function clearInput(playerNum) {
+      if (gameState.phase !== 'ANSWERING') return;
+      const pState = gameState.players[playerNum];
+
+      SoundFX.playKey();
+      pState.input = '';
+      document.getElementById(`p${playerNum}-input-display`).textContent = '_';
+    }
+
+    // 送出答案判定
+    function submitAnswer(playerNum) {
+      if (gameState.phase !== 'ANSWERING') return;
+      const pState = gameState.players[playerNum];
+
+      if (pState.input === '') {
+        const disp = document.getElementById(`p${playerNum}-input-display`);
+        disp.textContent = '請輸入!';
+        setTimeout(() => {
+          if (gameState.phase === 'ANSWERING') {
+            disp.textContent = pState.input || '_';
+          }
+        }, 650);
+        return;
+      }
+
+      const userAns = parseInt(pState.input, 10);
+      const correctAns = gameState.currentQuestion.answer;
+      const fb = document.getElementById(`p${playerNum}-feedback-box`);
+      const displayBox = document.getElementById(`p${playerNum}-display-box`);
+
+      if (userAns === correctAns) {
+        // ===== 回答正確！鎖定雙方鍵盤，顯示雙方各自的海盜桶由另一方插劍 =====
+        SoundFX.playCorrect();
+        gameState.phase = 'SWORD_PENALTY';
+        gameState.roundWinner = playerNum;
+        gameState.penaltyPlayer = playerNum === 1 ? 2 : 1;
+
+        setKeypadEnabled(1, false);
+        setKeypadEnabled(2, false);
+
+        pState.roundWins += 1;
+        document.getElementById(`p${playerNum}-score`).textContent = pState.roundWins;
+
+        fb.className = 'min-h-[52px] rounded-2xl px-3.5 py-2.5 mb-3 flex items-center justify-center text-center font-black text-sm sm:text-base bg-emerald-500/25 border-2 border-emerald-400 text-emerald-200';
+        fb.textContent = `🎉 回答正確！答案就是 ${correctAns} ${gameState.currentQuestion.unit}！`;
+
+        const otherPlayer = gameState.penaltyPlayer;
+        const otherFb = document.getElementById(`p${otherPlayer}-feedback-box`);
+        otherFb.className = 'min-h-[52px] rounded-2xl px-3.5 py-2.5 mb-3 flex items-center justify-center text-center font-black text-sm sm:text-base bg-amber-500/25 border-2 border-amber-400 text-amber-200';
+        otherFb.textContent = `⚔️ 對手率先答對囉！準備在自己的海盜桶插劍！`;
+
+        // 紀錄本關學習歷程
+        gameState.history.push({
+          level: gameState.level,
+          winnerPlayer: playerNum,
+          penaltyPlayer: otherPlayer,
+          questionText: gameState.currentQuestion.plainText,
+          correctAnswer: correctAns,
+          unit: gameState.currentQuestion.unit,
+          explanation: gameState.currentQuestion.explanation
+        });
+
+        // 延遲 0.9 秒後亮出雙方的 3D 海盜桶
+        setTimeout(() => {
+          openDualBarrelPenaltyStage();
+        }, 900);
+
+      } else {
+        // ===== 回答錯誤！顯示指定鼓勵訊息並清空輸入讓玩家重新思考 =====
+        SoundFX.playWrong();
+        pState.input = '';
+        document.getElementById(`p${playerNum}-input-display`).textContent = '_';
+
+        displayBox.classList.remove('input-shake');
+        void displayBox.offsetWidth;
+        displayBox.classList.add('input-shake');
+
+        fb.className = 'min-h-[52px] rounded-2xl px-3.5 py-2.5 mb-3 flex items-center justify-center text-center font-black text-sm sm:text-base bg-amber-500/25 border-2 border-amber-400 text-amber-200';
+        fb.textContent = '答案錯誤，請再仔細的想一想呦';
+      }
+    }
+
+    // 顯示雙方各自的海盜桶，並高亮由答錯（未搶答成功）的那一方插劍
+    function openDualBarrelPenaltyStage() {
+      const overlay = document.getElementById('barrel-stage-overlay');
+      overlay.classList.remove('hidden');
+      document.getElementById('next-level-bar').classList.add('hidden');
+
+      // 確保雙 Three.js 畫布已初始化並更新為目前正確視窗尺寸
+      DualBarrelManager.ensureInitialized();
+      DualBarrelManager.resizeAll();
+
+      const winnerName = gameState.roundWinner === 1 ? '藍隊（玩家 1）' : '紅隊（玩家 2）';
+      const loserNum = gameState.penaltyPlayer;
+      const loserName = loserNum === 1 ? '藍隊（玩家 1）' : '紅隊（玩家 2）';
+
+      const banner = document.getElementById('barrel-stage-banner');
+      const titleEl = document.getElementById('barrel-banner-title');
+      const subEl = document.getElementById('barrel-banner-sub');
+
+      banner.className = loserNum === 1
+        ? 'bg-blue-950 border-2 border-blue-400 rounded-3xl p-3.5 sm:p-4 text-center shadow-2xl'
+        : 'bg-rose-950 border-2 border-rose-400 rounded-3xl p-3.5 sm:p-4 text-center shadow-2xl';
+      titleEl.textContent = `🎉 ${winnerName}回答正確！請${loserName}在自己的海盜桶插入寶劍！`;
+      subEl.textContent = `請${loserName}直接點擊自己 3D 海盜桶上的空洞，或點擊下方 1~16 號按鈕！`;
+
+      // 設定左右兩個海盜桶卡片的高亮與鎖定狀態
+      [1, 2].forEach((p) => {
+        const card = document.getElementById(`barrel-card-p${p}`);
+        const lockMask = document.getElementById(`barrel-p${p}-lock-mask`);
+        const roleTag = document.getElementById(`barrel-p${p}-role-tag`);
+
+        card.classList.remove('sword-turn-blue', 'sword-turn-red', 'opacity-65');
+
+        if (p === loserNum) {
+          card.classList.add(p === 1 ? 'sword-turn-blue' : 'sword-turn-red');
+          lockMask.classList.add('hidden');
+          roleTag.textContent = '🗡️ 輪到你插劍！請選 1 個洞';
+          roleTag.className = 'text-xs sm:text-sm font-black text-amber-300 animate-pulse';
+        } else {
+          card.classList.add('opacity-65');
+          lockMask.classList.remove('hidden');
+          roleTag.textContent = '🛡️ 本回合安全免插劍';
+          roleTag.className = 'text-xs sm:text-sm font-bold text-emerald-300';
+        }
+
+        renderHoleButtonsForBarrel(p, p === loserNum);
+      });
+    }
+
+    // 繪製每個海盜桶下方的 1~16 快捷洞口按鈕
+    function renderHoleButtonsForBarrel(barrelOwner, isInteractive) {
+      const container = document.getElementById(`hole-buttons-p${barrelOwner}`);
+      container.innerHTML = '';
+      const occupied = gameState.barrels[barrelOwner].occupiedHoles;
+
+      for (let i = 1; i <= 16; i++) {
+        const btn = document.createElement('button');
+        const isUsed = occupied.has(i);
+        btn.textContent = i;
+        btn.disabled = isUsed || !isInteractive;
+
+        if (isUsed) {
+          btn.className = 'font-num text-xs font-bold py-1.5 rounded-lg bg-slate-800 text-slate-500 border border-slate-700 line-through cursor-not-allowed';
+        } else if (isInteractive) {
+          btn.className = barrelOwner === 1
+            ? 'btn-3d btn-blue-key font-num text-xs sm:text-sm font-black py-1.5 rounded-lg text-white border border-blue-300/50'
+            : 'btn-3d btn-red-key font-num text-xs sm:text-sm font-black py-1.5 rounded-lg text-white border border-rose-300/50';
+          btn.onclick = () => handleHoleSelected(barrelOwner, i);
+        } else {
+          btn.className = 'font-num text-xs font-bold py-1.5 rounded-lg bg-slate-800/70 text-slate-400 border border-slate-700 cursor-not-allowed';
+        }
+
+        container.appendChild(btn);
+      }
+    }
+
+    // 玩家在自己的海盜桶選擇了一個洞口插入寶劍
+    function handleHoleSelected(barrelOwner, holeId) {
+      if (gameState.phase !== 'SWORD_PENALTY') return;
+      if (barrelOwner !== gameState.penaltyPlayer) return;
+      if (gameState.barrels[barrelOwner].occupiedHoles.has(holeId)) return;
+
+      gameState.phase = 'ANIMATING';
+      gameState.barrels[barrelOwner].occupiedHoles.add(holeId);
+
+      const remaining = 16 - gameState.barrels[barrelOwner].occupiedHoles.size;
+      document.getElementById(`barrel-p${barrelOwner}-holes-left`).textContent = remaining;
+
+      // 鎖定按鈕並移除呼吸燈
+      renderHoleButtonsForBarrel(1, false);
+      renderHoleButtonsForBarrel(2, false);
+      document.getElementById('barrel-card-p1').classList.remove('sword-turn-blue');
+      document.getElementById('barrel-card-p2').classList.remove('sword-turn-red');
+
+      const loserName = barrelOwner === 1 ? '藍隊（玩家 1）' : '紅隊（玩家 2）';
+      const isTrap = (holeId === gameState.barrels[barrelOwner].trapHole);
+
+      document.getElementById('barrel-banner-title').textContent = `⚔️ ${loserName}將寶劍刺入自己的第 ${holeId} 號洞！`;
+      document.getElementById('barrel-banner-sub').textContent = '緊張時刻... 海盜大叔會不會跳起來呢？';
+
+      // 執行該玩家海盜桶的 3D 插劍動畫
+      DualBarrelManager.insertSword(barrelOwner, holeId, isTrap, () => {
+        if (isTrap) {
+          // ===== 海盜大叔跳起來！宣布未導致海盜大叔跳起的那一方為贏家 =====
+          SoundFX.playPirateLaunch();
+          triggerScreenShake();
+
+          const grandWinner = barrelOwner === 1 ? 2 : 1;
+          const grandWinnerName = grandWinner === 1 ? '玩家 1（藍隊）' : '玩家 2（紅隊）';
+
+          document.getElementById('barrel-banner-title').textContent = `💥 蹦！${loserName}的海盜大叔跳起來了！`;
+          document.getElementById('barrel-banner-sub').textContent = `恭喜 ${grandWinnerName} 獲得最終勝利！`;
+
+          setTimeout(() => {
+            showGameOverByPirateJump(barrelOwner, grandWinner, holeId);
+          }, 1600);
+        } else {
+          // ===== 海盜大叔未跳起！進入下一關 =====
+          SoundFX.playSwordSafe();
+          gameState.phase = 'SAFE_WAITING_NEXT';
+
+          document.getElementById('barrel-banner-title').textContent = `😮‍💨 第 ${holeId} 號洞安全過關！海盜大叔沒有跳起來！`;
+          document.getElementById('barrel-banner-sub').textContent = '好險好險！點擊下方按鈕繼續下一關挑戰！';
+
+          const nextBar = document.getElementById('next-level-bar');
+          const nextMsg = document.getElementById('next-level-msg');
+          const nextBtn = document.getElementById('btn-proceed-next');
+          nextBar.classList.remove('hidden');
+
+          if (gameState.level < gameState.maxLevels) {
+            nextMsg.textContent = `✅ 第 ${gameState.level} 關完成！海盜大叔沒跳起，準備挑戰第 ${gameState.level + 1} 關！`;
+            nextBtn.textContent = `進入第 ${gameState.level + 1} 關 ➔`;
+          } else {
+            nextMsg.textContent = `🏆 10 關全部挑戰完成！海盜大叔都沒跳起來！`;
+            nextBtn.textContent = `查看最終獲勝結果 🏆`;
+          }
+        }
+      });
+    }
+
+    function proceedAfterSafeSword() {
+      SoundFX.playKey();
+      if (gameState.level < gameState.maxLevels) {
+        loadLevel(gameState.level + 1);
+      } else {
+        showGameOverBy10LevelsComplete();
+      }
+    }
+
+    function triggerScreenShake() {
+      document.body.classList.remove('shake-active');
+      void document.body.offsetWidth;
+      document.body.classList.add('shake-active');
+    }
+
+    // 結算情況 A：某一方海盜大叔跳起，宣布未導致海盜大叔跳起的那一方為贏家
+    function showGameOverByPirateJump(loserPlayer, winnerPlayer, trapHoleId) {
+      gameState.phase = 'GAME_OVER';
+      document.getElementById('barrel-stage-overlay').classList.add('hidden');
+
+      const loserName = loserPlayer === 1 ? '玩家 1（藍隊）' : '玩家 2（紅隊）';
+      const winnerName = winnerPlayer === 1 ? '玩家 1（藍隊）' : '玩家 2（紅隊）';
+
+      document.getElementById('gameover-emoji').textContent = '🏴‍☠️🏆';
+      document.getElementById('gameover-title').textContent = `恭喜 ${winnerName} 成為最終大贏家！`;
+      document.getElementById('gameover-subtitle').textContent = `${loserName}插中第 ${trapHoleId} 號機關洞讓海盜大叔跳起來了！未讓海盜大叔跳起的${winnerName}獲勝！`;
+
+      renderFinalScoresAndReview();
+      document.getElementById('gameover-modal').classList.remove('hidden');
+    }
+
+    // 結算情況 B：10 關全數完成且雙方海盜大叔都未跳起
+    function showGameOverBy10LevelsComplete() {
+      gameState.phase = 'GAME_OVER';
+      document.getElementById('barrel-stage-overlay').classList.add('hidden');
+
+      const s1 = gameState.players[1].roundWins;
+      const s2 = gameState.players[2].roundWins;
+
+      document.getElementById('gameover-emoji').textContent = '🏆🎉';
+      if (s1 > s2) {
+        document.getElementById('gameover-title').textContent = '10 關全破！玩家 1（藍隊）獲勝！';
+        document.getElementById('gameover-subtitle').textContent = `雙方海盜大叔都沒跳起來！藍隊以 ${s1} 勝超越紅隊的 ${s2} 勝！`;
+      } else if (s2 > s1) {
+        document.getElementById('gameover-title').textContent = '10 關全破！玩家 2（紅隊）獲勝！';
+        document.getElementById('gameover-subtitle').textContent = `雙方海盜大叔都沒跳起來！紅隊以 ${s2} 勝超越藍隊的 ${s1} 勝！`;
+      } else {
+        document.getElementById('gameover-title').textContent = '10 關全破！雙方平手共同獲勝！';
+        document.getElementById('gameover-subtitle').textContent = `太厲害了！兩位小海盜都贏得 ${s1} 關且海盜大叔都沒跳起來！`;
+      }
+
+      renderFinalScoresAndReview();
+      document.getElementById('gameover-modal').classList.remove('hidden');
+    }
+
+    function renderFinalScoresAndReview() {
+      document.getElementById('final-p1-score').textContent = gameState.players[1].roundWins;
+      document.getElementById('final-p2-score').textContent = gameState.players[2].roundWins;
+
+      const listEl = document.getElementById('review-list');
+      listEl.innerHTML = '';
+
+      if (gameState.history.length === 0) {
+        listEl.innerHTML = '<div class="text-slate-400 text-center py-4">尚無作答紀錄</div>';
+        return;
+      }
+
+      gameState.history.forEach((item) => {
+        const winBadge = item.winnerPlayer === 1
+          ? '<span class="bg-blue-600 text-white text-xs font-bold px-2 py-0.5 rounded-md">藍隊搶答成功</span>'
+          : '<span class="bg-rose-600 text-white text-xs font-bold px-2 py-0.5 rounded-md">紅隊搶答成功</span>';
+
+        const card = document.createElement('div');
+        card.className = 'rounded-2xl p-3 border bg-slate-800/80 border-slate-700';
+        card.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+            <div class="flex items-center gap-2">
+              <span class="font-num font-bold text-amber-300 text-xs">第 ${item.level} 關</span>
+              ${winBadge}
+            </div>
+            <span class="text-emerald-400 font-bold text-xs">正確答案：${item.correctAnswer} ${item.unit}</span>
+          </div>
+          <div class="text-slate-200 font-bold text-xs sm:text-sm mb-1">${item.questionText}</div>
+          <div class="text-xs text-amber-200/90 bg-slate-900/70 rounded-xl px-2.5 py-1.5">
+            💡 假設法詳解：${item.explanation}
+          </div>
+        `;
+        listEl.appendChild(card);
+      });
+    }
+
+    function restartGameDirectly() {
+      startNewGame();
+    }
+
+    function backToIntroFromModal() {
+      document.getElementById('gameover-modal').classList.add('hidden');
+      executeReturnToIntro();
+    }
+
+    function confirmResetToIntro() {
+      document.getElementById('custom-confirm-modal').classList.remove('hidden');
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('custom-confirm-modal').classList.add('hidden');
+    }
+
+    function executeReturnToIntro() {
+      closeConfirmModal();
+      gameState.phase = 'INTRO';
+      gameState.p1Ready = false;
+      gameState.p2Ready = false;
+
+      document.getElementById('p1-ready-icon').textContent = '⬜';
+      document.getElementById('p1-ready-text').textContent = '玩家 1（藍隊）已閱讀並準備好了！';
+      document.getElementById('btn-ready-p1').classList.remove('ring-4', 'ring-emerald-400');
+
+      document.getElementById('p2-ready-icon').textContent = '⬜';
+      document.getElementById('p2-ready-text').textContent = '玩家 2（紅隊）已閱讀並準備好了！';
+      document.getElementById('btn-ready-p2').classList.remove('ring-4', 'ring-emerald-400');
+
+      const startBtn = document.getElementById('btn-start-game');
+      startBtn.disabled = true;
+      startBtn.className = 'btn-3d w-full bg-slate-700 text-slate-400 font-black text-lg sm:text-xl py-3.5 px-6 rounded-2xl border-2 border-slate-600 cursor-not-allowed transition-all';
+      startBtn.textContent = '🔒 請等待雙方都確認準備好';
+
+      document.getElementById('barrel-stage-overlay').classList.add('hidden');
+      document.getElementById('game-screen').classList.add('hidden');
+      document.getElementById('header-level-badge').classList.add('hidden');
+      document.getElementById('btn-back-intro').classList.add('hidden');
+      document.getElementById('intro-screen').classList.remove('hidden');
+    }
+
+    function rotateSingleBarrel(barrelOwner, dir) {
+      SoundFX.playKey();
+      const instance = DualBarrelManager.instances[barrelOwner];
+      if (instance) {
+        instance.targetRotationY += dir * (Math.PI / 4);
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 4. Three.js 雙 3D 海盜桶獨立實例管理器 (藍隊桶 & 紅隊桶)
+     * =========================================================================
+     */
+    class PirateBarrel3DInstance {
+      constructor(ownerNum, containerId) {
+        this.ownerNum = ownerNum; // 1: 藍隊, 2: 紅隊
+        this.container = document.getElementById(containerId);
+        this.scene = new THREE.Scene();
+
+        const width = this.container.clientWidth || 360;
+        const height = this.container.clientHeight || 260;
+        this.camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
+        this.camera.position.set(0, 2.25, 6.8);
+        this.camera.lookAt(0, 0.45, 0);
+
+        this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        this.renderer.setSize(width, height);
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        this.container.appendChild(this.renderer.domElement);
+
+        this.raycaster = new THREE.Raycaster();
+        this.mouse = new THREE.Vector2();
+
+        this.barrelGroup = null;
+        this.pirateGroup = null;
+        this.holes = [];
+        this.swords = [];
+        this.particles = [];
+
+        this.targetRotationY = 0;
+        this.isDragging = false;
+        this.dragStartX = 0;
+        this.dragStartY = 0;
+        this.prevPointerX = 0;
+        this.hoveredHoleId = null;
+
+        this.pirateLaunched = false;
+        this.pirateVelocityY = 0;
+        this.pirateSpinX = 0;
+        this.pirateSpinZ = 0;
+        this.activeSwordAnim = null;
+
+        this.setupLights();
+        this.buildBarrelAndHoles();
+        this.buildPirateCaptain();
+        this.bindPointerEvents(this.renderer.domElement);
+      }
+
+      setupLights() {
+        const ambient = new THREE.AmbientLight(0xffffff, 0.78);
+        this.scene.add(ambient);
+
+        const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+        dirLight.position.set(5, 9, 7);
+        this.scene.add(dirLight);
+
+        const teamTint = this.ownerNum === 1 ? 0x3b82f6 : 0xf43f5e;
+        const rimLight = new THREE.DirectionalLight(teamTint, 0.45);
+        rimLight.position.set(-5, 4, -5);
+        this.scene.add(rimLight);
+      }
+
+      createWoodTexture() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = '#8b4513';
+        ctx.fillRect(0, 0, 512, 512);
+
+        const planks = 16;
+        const plankW = 512 / planks;
+        for (let i = 0; i < planks; i++) {
+          const x = i * plankW;
+          ctx.fillStyle = i % 2 === 0 ? '#92400e' : '#78350f';
+          ctx.fillRect(x, 0, plankW - 2, 512);
+
+          ctx.strokeStyle = 'rgba(45, 20, 5, 0.25)';
+          ctx.lineWidth = 2;
+          for (let j = 0; j < 5; j++) {
+            ctx.beginPath();
+            const lx = x + 4 + j * (plankW / 5);
+            ctx.moveTo(lx, 0);
+            ctx.bezierCurveTo(lx + 4, 170, lx - 4, 340, lx, 512);
+            ctx.stroke();
+          }
+
+          ctx.fillStyle = '#3e1a05';
+          ctx.fillRect(x + plankW - 2, 0, 2, 512);
+        }
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        return tex;
+      }
+
+      createNumberBadgeTexture(num) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 128;
+        canvas.height = 128;
+        const ctx = canvas.getContext('2d');
+
+        ctx.beginPath();
+        ctx.arc(64, 64, 54, 0, Math.PI * 2);
+        ctx.fillStyle = '#0f172a';
+        ctx.fill();
+        ctx.lineWidth = 8;
+        ctx.strokeStyle = this.ownerNum === 1 ? '#60a5fa' : '#fb7185';
+        ctx.stroke();
+
+        ctx.fillStyle = '#fef08a';
+        ctx.font = 'bold 58px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(num), 64, 68);
+
+        return new THREE.CanvasTexture(canvas);
+      }
+
+      buildBarrelAndHoles() {
+        this.barrelGroup = new THREE.Group();
+        this.scene.add(this.barrelGroup);
+
+        const woodTex = this.createWoodTexture();
+        const barrelMat = new THREE.MeshStandardMaterial({
+          map: woodTex,
+          roughness: 0.65,
+          metalness: 0.08
+        });
+
+        const bodyMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.38, 2.75, 32), barrelMat);
+        bodyMesh.position.y = -0.15;
+        this.barrelGroup.add(bodyMesh);
+
+        const topRimMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.44, 1.44, 0.16, 32), barrelMat);
+        topRimMesh.position.y = 1.24;
+        this.barrelGroup.add(topRimMesh);
+
+        const innerHoleMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.18, 1.18, 0.18, 32),
+          new THREE.MeshBasicMaterial({ color: 0x1c0d04 })
+        );
+        innerHoleMesh.position.y = 1.25;
+        this.barrelGroup.add(innerHoleMesh);
+
+        // 桶箍使用隊伍主題金屬色（藍隊偏鈷藍鋼、紅隊偏古銅紅鋼）
+        const hoopColor = this.ownerNum === 1 ? 0x3b82f6 : 0xe11d48;
+        const hoopMat = new THREE.MeshStandardMaterial({
+          color: hoopColor,
+          roughness: 0.35,
+          metalness: 0.65
+        });
+        [-1.18, -0.15, 0.88].forEach((yPos) => {
+          const hoop = new THREE.Mesh(new THREE.TorusGeometry(1.43, 0.065, 12, 48), hoopMat);
+          hoop.rotation.x = Math.PI / 2;
+          hoop.position.y = yPos;
+          this.barrelGroup.add(hoop);
+        });
+
+        this.holes = [];
+        const holeSocketGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.12, 20);
+        const holeRingGeo = new THREE.TorusGeometry(0.18, 0.032, 10, 24);
+        const hitboxGeo = new THREE.SphereGeometry(0.34, 12, 12);
+        const hitboxMat = new THREE.MeshBasicMaterial({ visible: false });
+
+        for (let i = 0; i < 16; i++) {
+          const holeId = i + 1;
+          const isTopRow = i < 8;
+          const indexInRow = i % 8;
+          const angle = (indexInRow / 8) * Math.PI * 2 + (isTopRow ? 0 : Math.PI / 8);
+          const y = isTopRow ? 0.36 : -0.66;
+          const radius = 1.41;
+
+          const hx = Math.sin(angle) * radius;
+          const hz = Math.cos(angle) * radius;
+
+          const holeContainer = new THREE.Group();
+          holeContainer.position.set(hx, y, hz);
+          holeContainer.lookAt(hx * 2, y, hz * 2);
+
+          const socketMesh = new THREE.Mesh(holeSocketGeo, new THREE.MeshBasicMaterial({ color: 0x090502 }));
+          socketMesh.rotation.x = Math.PI / 2;
+          holeContainer.add(socketMesh);
+
+          const ringMat = new THREE.MeshStandardMaterial({
+            color: 0xfbbf24,
+            emissive: 0xd97706,
+            emissiveIntensity: 0.45,
+            roughness: 0.3
+          });
+          const ringMesh = new THREE.Mesh(holeRingGeo, ringMat);
+          ringMesh.position.z = 0.04;
+          holeContainer.add(ringMesh);
+
+          const labelTex = this.createNumberBadgeTexture(holeId);
+          const labelSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTex, transparent: true }));
+          labelSprite.scale.set(0.36, 0.36, 1);
+          labelSprite.position.set(0, 0.28, 0.14);
+          holeContainer.add(labelSprite);
+
+          const hitbox = new THREE.Mesh(hitboxGeo, hitboxMat);
+          hitbox.position.z = 0.12;
+          hitbox.userData = { holeId };
+          holeContainer.add(hitbox);
+
+          this.barrelGroup.add(holeContainer);
+          this.holes.push({
+            id: holeId,
+            container: holeContainer,
+            ringMat,
+            hitbox,
+            angle,
+            y
+          });
+        }
+      }
+
+      buildPirateCaptain() {
+        this.pirateGroup = new THREE.Group();
+        this.pirateGroup.position.set(0, 1.35, 0);
+        this.scene.add(this.pirateGroup);
+
+        // 藍隊海盜大叔穿皇家藍外套、紅隊海盜大叔穿海盜紅外套
+        const coatColor = this.ownerNum === 1 ? 0x2563eb : 0xdc2626;
+        const coatMat = new THREE.MeshStandardMaterial({ color: coatColor, roughness: 0.5 });
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.58, 0.85, 20), coatMat);
+        body.position.y = 0.42;
+        this.pirateGroup.add(body);
+
+        const belt = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.53, 0.55, 0.16, 20),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b })
+        );
+        belt.position.y = 0.28;
+        this.pirateGroup.add(belt);
+
+        const buckle = new THREE.Mesh(
+          new THREE.BoxGeometry(0.24, 0.2, 0.1),
+          new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.7, roughness: 0.2 })
+        );
+        buckle.position.set(0, 0.28, 0.52);
+        this.pirateGroup.add(buckle);
+
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xfed7aa, roughness: 0.6 });
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.46, 24, 24), skinMat);
+        head.position.y = 1.15;
+        this.pirateGroup.add(head);
+
+        const beardMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+        const beard = new THREE.Mesh(new THREE.SphereGeometry(0.44, 20, 16, 0, Math.PI * 2, Math.PI * 0.48, Math.PI * 0.52), beardMat);
+        beard.position.set(0, 1.1, 0.06);
+        this.pirateGroup.add(beard);
+
+        const nose = new THREE.Mesh(
+          new THREE.SphereGeometry(0.09, 12, 12),
+          new THREE.MeshStandardMaterial({ color: 0xf87171 })
+        );
+        nose.position.set(0, 1.13, 0.46);
+        this.pirateGroup.add(nose);
+
+        const patch = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.11, 0.11, 0.04, 16),
+          new THREE.MeshBasicMaterial({ color: 0x090d16 })
+        );
+        patch.rotation.x = Math.PI / 2;
+        patch.position.set(-0.16, 1.24, 0.43);
+        this.pirateGroup.add(patch);
+
+        const eyeWhite = new THREE.Mesh(
+          new THREE.SphereGeometry(0.09, 12, 12),
+          new THREE.MeshBasicMaterial({ color: 0xffffff })
+        );
+        eyeWhite.position.set(0.16, 1.24, 0.41);
+        this.pirateGroup.add(eyeWhite);
+
+        const pupil = new THREE.Mesh(
+          new THREE.SphereGeometry(0.045, 10, 10),
+          new THREE.MeshBasicMaterial({ color: 0x0f172a })
+        );
+        pupil.position.set(0.16, 1.24, 0.48);
+        this.pirateGroup.add(pupil);
+
+        const hatMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
+        const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.08, 3), hatMat);
+        hatBrim.position.set(0, 1.52, 0.05);
+        hatBrim.rotation.y = Math.PI;
+        this.pirateGroup.add(hatBrim);
+
+        const hatCrown = new THREE.Mesh(new THREE.SphereGeometry(0.44, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), hatMat);
+        hatCrown.position.set(0, 1.52, 0);
+        this.pirateGroup.add(hatCrown);
+
+        const emblem = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.13, 0.13, 0.05, 16),
+          new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.8, roughness: 0.2 })
+        );
+        emblem.rotation.x = Math.PI / 2;
+        emblem.position.set(0, 1.72, 0.39);
+        this.pirateGroup.add(emblem);
+
+        const armGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.52, 12);
+        const leftArm = new THREE.Mesh(armGeo, coatMat);
+        leftArm.position.set(-0.62, 0.55, 0.12);
+        leftArm.rotation.z = 0.65;
+        this.pirateGroup.add(leftArm);
+
+        const rightArm = new THREE.Mesh(armGeo, coatMat);
+        rightArm.position.set(0.62, 0.55, 0.12);
+        rightArm.rotation.z = -0.65;
+        this.pirateGroup.add(rightArm);
+      }
+
+      reset() {
+        this.swords.forEach((s) => this.barrelGroup.remove(s));
+        this.swords = [];
+
+        this.particles.forEach((p) => this.scene.remove(p.mesh));
+        this.particles = [];
+
+        this.holes.forEach((h) => {
+          h.ringMat.color.setHex(0xfbbf24);
+          h.ringMat.emissive.setHex(0xd97706);
+          h.ringMat.emissiveIntensity = 0.45;
+        });
+
+        this.pirateLaunched = false;
+        this.pirateVelocityY = 0;
+        this.pirateGroup.position.set(0, 1.35, 0);
+        this.pirateGroup.rotation.set(0, 0, 0);
+
+        this.targetRotationY = 0;
+        this.barrelGroup.rotation.y = 0;
+      }
+
+      insertSword(holeId, isTrap, onComplete) {
+        const hole = this.holes.find((h) => h.id === holeId);
+        if (!hole) return;
+
+        // 自動旋轉該洞口到正面方便觀看
+        const desiredRotY = -hole.angle;
+        let diff = (desiredRotY - this.barrelGroup.rotation.y) % (Math.PI * 2);
+        if (diff > Math.PI) diff -= Math.PI * 2;
+        if (diff < -Math.PI) diff += Math.PI * 2;
+        this.targetRotationY = this.barrelGroup.rotation.y + diff;
+
+        const swordGroup = new THREE.Group();
+        const hiltColor = this.ownerNum === 1 ? 0x2563eb : 0xdc2626;
+        const guardColor = this.ownerNum === 1 ? 0x60a5fa : 0xfca5a5;
+
+        const blade = new THREE.Mesh(
+          new THREE.BoxGeometry(0.08, 0.16, 1.25),
+          new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.85, roughness: 0.15 })
+        );
+        blade.position.z = 0.5;
+        swordGroup.add(blade);
+
+        const guard = new THREE.Mesh(
+          new THREE.BoxGeometry(0.42, 0.12, 0.1),
+          new THREE.MeshStandardMaterial({ color: guardColor, metalness: 0.5, roughness: 0.3 })
+        );
+        guard.position.z = 1.12;
+        swordGroup.add(guard);
+
+        const handle = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.065, 0.075, 0.42, 12),
+          new THREE.MeshStandardMaterial({ color: hiltColor, roughness: 0.4 })
+        );
+        handle.rotation.x = Math.PI / 2;
+        handle.position.z = 1.35;
+        swordGroup.add(handle);
+
+        const pommel = new THREE.Mesh(
+          new THREE.SphereGeometry(0.1, 12, 12),
+          new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.8 })
+        );
+        pommel.position.z = 1.58;
+        swordGroup.add(pommel);
+
+        const startZ = 1.45;
+        const endZ = 0.18;
+        swordGroup.position.set(0, 0, startZ);
+        hole.container.add(swordGroup);
+        this.swords.push(swordGroup);
+
+        hole.ringMat.color.setHex(hiltColor);
+        hole.ringMat.emissive.setHex(hiltColor);
+        hole.ringMat.emissiveIntensity = 0.25;
+
+        this.activeSwordAnim = {
+          swordGroup,
+          startZ,
+          endZ,
+          progress: 0,
+          isTrap,
+          onComplete
+        };
+      }
+
+      launchPirate() {
+        this.pirateLaunched = true;
+        this.pirateVelocityY = 0.24;
+        this.pirateSpinX = 0.14;
+        this.pirateSpinZ = 0.11;
+
+        const colors = [0xfbbf24, 0x3b82f6, 0xef4444, 0x10b981, 0xa855f7, 0xffffff];
+        for (let i = 0; i < 40; i++) {
+          const isSmoke = i < 12;
+          const geo = isSmoke ? new THREE.SphereGeometry(0.18, 8, 8) : new THREE.BoxGeometry(0.14, 0.14, 0.04);
+          const mat = new THREE.MeshBasicMaterial({
+            color: isSmoke ? 0xf8fafc : colors[i % colors.length],
+            transparent: true,
+            opacity: 0.9
+          });
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.position.set(0, 1.5, 0);
+          this.scene.add(mesh);
+
+          this.particles.push({
+            mesh,
+            vx: (Math.random() - 0.5) * 0.24,
+            vy: Math.random() * 0.22 + 0.08,
+            vz: (Math.random() - 0.5) * 0.24,
+            life: 1.0
+          });
+        }
+      }
+
+      bindPointerEvents(domEl) {
+        const getCoords = (e) => {
+          if (e.touches && e.touches.length > 0) {
+            return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+          }
+          return { x: e.clientX, y: e.clientY };
+        };
+
+        const onDown = (e) => {
+          const { x, y } = getCoords(e);
+          this.isDragging = true;
+          this.dragStartX = x;
+          this.dragStartY = y;
+          this.prevPointerX = x;
+        };
+
+        const onMove = (e) => {
+          const { x, y } = getCoords(e);
+          if (this.isDragging) {
+            const deltaX = x - this.prevPointerX;
+            this.targetRotationY += deltaX * 0.013;
+            this.prevPointerX = x;
+          } else if (gameState.phase === 'SWORD_PENALTY' && gameState.penaltyPlayer === this.ownerNum) {
+            this.updateHoverHighlight(x, y);
+          }
+        };
+
+        const onUp = (e) => {
+          if (!this.isDragging) return;
+          this.isDragging = false;
+
+          let endX = this.prevPointerX;
+          let endY = this.dragStartY;
+          if (e.changedTouches && e.changedTouches.length > 0) {
+            endX = e.changedTouches[0].clientX;
+            endY = e.changedTouches[0].clientY;
+          } else if (e.clientX !== undefined) {
+            endX = e.clientX;
+            endY = e.clientY;
+          }
+
+          const dist = Math.hypot(endX - this.dragStartX, endY - this.dragStartY);
+          if (dist < 14 && gameState.phase === 'SWORD_PENALTY' && gameState.penaltyPlayer === this.ownerNum) {
+            this.pickHoleAt(endX, endY);
+          }
+        };
+
+        domEl.addEventListener('mousedown', onDown);
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+
+        domEl.addEventListener('touchstart', onDown, { passive: true });
+        domEl.addEventListener('touchmove', onMove, { passive: true });
+        domEl.addEventListener('touchend', onUp);
+      }
+
+      getIntersectedHole(clientX, clientY) {
+        const rect = this.renderer.domElement.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return null;
+        this.mouse.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        this.mouse.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+        this.raycaster.setFromCamera(this.mouse, this.camera);
+        const hitboxes = this.holes.map((h) => h.hitbox);
+        const intersects = this.raycaster.intersectObjects(hitboxes, false);
+        if (intersects.length > 0) {
+          return intersects[0].object.userData.holeId;
+        }
+        return null;
+      }
+
+      updateHoverHighlight(clientX, clientY) {
+        const holeId = this.getIntersectedHole(clientX, clientY);
+        this.hoveredHoleId = holeId;
+        const occupied = gameState.barrels[this.ownerNum].occupiedHoles;
+        this.renderer.domElement.style.cursor = (holeId && !occupied.has(holeId)) ? 'pointer' : 'grab';
+      }
+
+      pickHoleAt(clientX, clientY) {
+        const holeId = this.getIntersectedHole(clientX, clientY);
+        const occupied = gameState.barrels[this.ownerNum].occupiedHoles;
+        if (holeId && !occupied.has(holeId)) {
+          handleHoleSelected(this.ownerNum, holeId);
+        }
+      }
+
+      onResize() {
+        const width = this.container.clientWidth;
+        const height = this.container.clientHeight;
+        if (width > 0 && height > 0) {
+          this.camera.aspect = width / height;
+          this.camera.updateProjectionMatrix();
+          this.renderer.setSize(width, height);
+        }
+      }
+
+      updateAndRender() {
+        // 平滑旋轉木桶
+        if (this.barrelGroup) {
+          this.barrelGroup.rotation.y += (this.targetRotationY - this.barrelGroup.rotation.y) * 0.15;
+        }
+
+        // 輪到該玩家插劍時，讓未插的空洞閃爍發光引導點擊
+        const occupied = gameState.barrels[this.ownerNum].occupiedHoles;
+        const isMyPenaltyTurn = (gameState.phase === 'SWORD_PENALTY' && gameState.penaltyPlayer === this.ownerNum);
+        const pulse = (Math.sin(Date.now() * 0.008) + 1) * 0.5;
+
+        this.holes.forEach((h) => {
+          if (!occupied.has(h.id)) {
+            if (isMyPenaltyTurn) {
+              const isHover = (this.hoveredHoleId === h.id);
+              h.ringMat.color.setHex(isHover ? 0x34d399 : 0xfef08a);
+              h.ringMat.emissive.setHex(isHover ? 0x10b981 : 0xf59e0b);
+              h.ringMat.emissiveIntensity = isHover ? 1.25 : (0.45 + pulse * 0.75);
+            } else {
+              h.ringMat.color.setHex(0xfbbf24);
+              h.ringMat.emissive.setHex(0xd97706);
+              h.ringMat.emissiveIntensity = 0.3;
+            }
+          }
+        });
+
+        // 寶劍刺入動畫
+        if (this.activeSwordAnim) {
+          const anim = this.activeSwordAnim;
+          anim.progress += 0.08;
+          if (anim.progress >= 1) {
+            anim.swordGroup.position.z = anim.endZ;
+            const { isTrap, onComplete } = anim;
+            this.activeSwordAnim = null;
+            if (isTrap) {
+              this.launchPirate();
+            }
+            if (onComplete) onComplete();
+          } else {
+            const ease = anim.progress * anim.progress;
+            anim.swordGroup.position.z = anim.startZ + (anim.endZ - anim.startZ) * ease;
+          }
+        }
+
+        // 海盜大叔待機搖晃或彈飛物理
+        if (this.pirateGroup) {
+          if (this.pirateLaunched) {
+            this.pirateGroup.position.y += this.pirateVelocityY;
+            this.pirateVelocityY -= 0.0055;
+            this.pirateGroup.rotation.x += this.pirateSpinX;
+            this.pirateGroup.rotation.z += this.pirateSpinZ;
+          } else {
+            this.pirateGroup.position.y = 1.35 + Math.sin(Date.now() * 0.004 + this.ownerNum) * 0.04;
+            this.pirateGroup.rotation.y = Math.sin(Date.now() * 0.002 + this.ownerNum) * 0.22;
+          }
+        }
+
+        // 更新彩帶與煙霧粒子
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+          const p = this.particles[i];
+          p.mesh.position.x += p.vx;
+          p.mesh.position.y += p.vy;
+          p.mesh.position.z += p.vz;
+          p.vy -= 0.006;
+          p.mesh.rotation.x += 0.1;
+          p.mesh.rotation.y += 0.12;
+          p.life -= 0.015;
+          p.mesh.material.opacity = Math.max(0, p.life);
+          if (p.life <= 0) {
+            this.scene.remove(p.mesh);
+            this.particles.splice(i, 1);
+          }
+        }
+
+        this.renderer.render(this.scene, this.camera);
+      }
+    }
+
+    const DualBarrelManager = {
+      initialized: false,
+      instances: { 1: null, 2: null },
+
+      ensureInitialized() {
+        if (this.initialized) return;
+        this.instances[1] = new PirateBarrel3DInstance(1, 'three-container-p1');
+        this.instances[2] = new PirateBarrel3DInstance(2, 'three-container-p2');
+        window.addEventListener('resize', () => this.resizeAll());
+        this.initialized = true;
+        this.loop();
+      },
+
+      resetAll() {
+        if (!this.initialized) return;
+        if (this.instances[1]) this.instances[1].reset();
+        if (this.instances[2]) this.instances[2].reset();
+      },
+
+      resizeAll() {
+        if (!this.initialized) return;
+        if (this.instances[1]) this.instances[1].onResize();
+        if (this.instances[2]) this.instances[2].onResize();
+      },
+
+      insertSword(barrelOwner, holeId, isTrap, onComplete) {
+        const inst = this.instances[barrelOwner];
+        if (inst) {
+          inst.insertSword(holeId, isTrap, onComplete);
+        }
+      },
+
+      loop() {
+        requestAnimationFrame(() => this.loop());
+        if (document.getElementById('barrel-stage-overlay').classList.contains('hidden')) {
+          return;
+        }
+        if (this.instances[1]) this.instances[1].updateAndRender();
+        if (this.instances[2]) this.instances[2].updateAndRender();
+      }
+    };
+
+    // Explicitly expose all inline HTML event handlers to window for sandboxed/module preview environments
+    window.toggleMute = toggleMute;
+    window.togglePlayerReady = togglePlayerReady;
+    window.startNewGame = startNewGame;
+    window.toggleSharedHint = toggleSharedHint;
+    window.pressDigit = pressDigit;
+    window.clearInput = clearInput;
+    window.submitAnswer = submitAnswer;
+    window.rotateSingleBarrel = rotateSingleBarrel;
+    window.proceedAfterSafeSword = proceedAfterSafeSword;
+    window.restartGameDirectly = restartGameDirectly;
+    window.backToIntroFromModal = backToIntroFromModal;
+    window.confirmResetToIntro = confirmResetToIntro;
+    window.closeConfirmModal = closeConfirmModal;
+    window.executeReturnToIntro = executeReturnToIntro;
+  </script>
+</body>
+</html>
